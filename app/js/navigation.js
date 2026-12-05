@@ -21,6 +21,8 @@ window.Nav = (function () {
     // Tizen 4 (~Chrome 56) não suporta as opções de scrollIntoView; com "false" alinha em baixo,
     // o que mantém o menu do topo visível ao descer.
     try { if (el.scrollIntoView) el.scrollIntoView(false); } catch (e) {}
+    // avisa o elemento de que recebeu o foco (ex.: lista de canais muda o canal do player)
+    if (el._onNavFocus) try { el._onNavFocus(); } catch (e) { console.warn('[nav]', e.message); }
   }
 
   function move(dir) {

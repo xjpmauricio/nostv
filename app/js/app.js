@@ -58,6 +58,7 @@ window.App = (function () {
   var lastFocused = null; // item focado antes de abrir o player
   // subpastas abertas dentro de uma secção (Explorar): guardam o conteúdo e o foco anteriores
   var viewStack = [];
+  var playerFromMini = false; // ecrã inteiro aberto a partir do player pequeno de "Canais"
 
   function buildMenu() {
     var nav = document.getElementById('main-menu');
@@ -80,6 +81,8 @@ window.App = (function () {
       if (b.getAttribute('data-menu-id') === item.id) b.classList.add('active');
       else b.classList.remove('active');
     });
+    // sair de "Canais" pára o player pequeno
+    if (item.id !== 'channels' && window.ViewChannels.isActive()) window.ViewChannels.leave();
     viewStack = []; // mudar de secção esquece as subpastas abertas
     area.scrollTop = 0;
     if (item.id === 'channels') return window.ViewChannels.render(area);
@@ -137,13 +140,30 @@ window.App = (function () {
 
   function onKey(e) {
     var K = window.KEYS, code = e.keyCode;
+    // a escrever num campo (pesquisa de canais): as teclas são do teclado da TV/PC;
+    // Voltar, Concluído/Cancelar do teclado da TV, Enter ou ▼ fecham o teclado e voltam à navegação
+    var ae = document.activeElement;
+    if (ae && ae.tagName === 'INPUT') {
+      if (code === K.BACK || code === 27 || code === 65376 || code === 65385 || code === K.ENTER || code === K.DOWN) {
+        ae.blur();
+        if (code === K.DOWN || code === K.ENTER) window.Nav.move('DOWN');
+        e.preventDefault();
+      }
+      return;
+    }
     if (code === 27) code = K.BACK; // Esc no PC = Voltar (a TV nunca envia 27)
     if (document.getElementById('screen-player').classList.contains('active')) {
       if (code === K.BACK || code === K.STOP || code === K.EXIT) {
-        // voltar ao menu primeiro; parar o player depois (o leitor pode demorar a largar)
         clearTimeout(UI._hideTimer);
         App.backToMain();
-        setTimeout(function () { window.Player.stop(); }, 0);
+        if (playerFromMini) {
+          // veio do player pequeno de "Canais": continua a tocar lá
+          playerFromMini = false;
+          window.ViewChannels.restoreMini();
+        } else {
+          // voltar ao menu primeiro; parar o player depois (o leitor pode demorar a largar)
+          setTimeout(function () { window.Player.stop(); }, 0);
+        }
       } else {
         if (code === K.ENTER || code === K.PLAYPAUSE || code === K.PLAY || code === K.PAUSE) window.Player.togglePause();
         if (code === K.INFO || code === 73 /* I no PC */) App.showPlayerLog();
@@ -177,9 +197,12 @@ window.App = (function () {
     bindContentClicks: function (container, selector) {
       Array.prototype.forEach.call(container.querySelectorAll(selector), function (c) {
         c.addEventListener('click', function () {
+          // canal / programa em direto -> toca o canal; outro conteúdo -> página de detalhe
           var asset = c.getAttribute('data-asset-id');
+          var content = c.getAttribute('data-content-id');
           if (asset) App.openContent(asset, c.getAttribute('data-title'));
-          else UI.toast('Por agora só os canais e programas em direto tocam.');
+          else if (content) window.ViewDetail.open(content, c.getAttribute('data-title'));
+          else UI.toast('Este conteúdo não pode ser aberto.');
         });
       });
     },
@@ -217,8 +240,21 @@ window.App = (function () {
       else window.Nav.refresh();
     },
 
+    // passa o canal que está no player pequeno para ecrã inteiro (sem recomeçar)
+    fullscreenPlayer: function (title) {
+      lastFocused = window.Nav.current();
+      playerFromMini = true;
+      window.Player.setViewport(null);
+      UI.showScreen('screen-player');
+      document.getElementById('player-title').textContent = title || '';
+      document.getElementById('player-debug').style.display = 'none';
+      window.Player.refreshUi();
+      UI.showControls();
+    },
+
     // assetId de um canal (ex. "EPGC419")
     openContent: function (assetId, title) {
+      playerFromMini = false;
       lastFocused = window.Nav.current();
       UI.showScreen('screen-player');
       document.getElementById('player-title').textContent = title || '';

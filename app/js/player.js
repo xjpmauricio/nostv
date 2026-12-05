@@ -149,7 +149,7 @@ window.Player = (function () {
              : pref === 'max' ? currentHeight() + ' (máxima)' : currentHeight();
     el.textContent = 'Qualidade: ' + name + '   ▲▼ mudar';
     var h = document.getElementById('player-hint');
-    if (h) h.textContent = '◀ ▶ 10 s    OK pausa    verde: direto';
+    if (h) h.textContent = '◀ ▶ 10 s    OK pausa' + (shakaPlayer.isLive() ? '    verde: direto' : '');
   }
 
   // ---------------- timeline (recuar/avançar) ----------------
@@ -355,7 +355,7 @@ window.Player = (function () {
 
     // volta ao ponto mais recente do direto
     goLive: function () {
-      if (!shakaPlayer) return;
+      if (!shakaPlayer || !shakaPlayer.isLive()) return;
       clearTimeout(seekTimer); seekTarget = null;
       var v = video();
       v.currentTime = shakaPlayer.seekRange().end;
@@ -363,6 +363,25 @@ window.Player = (function () {
       log('ir para o direto');
       updateTimeline();
     },
+
+    // retângulo do vídeo: { left, top, width, height } (player pequeno, por cima da app) ou null (ecrã inteiro)
+    setViewport: function (r) {
+      var v = video();
+      if (r) {
+        v.style.left = r.left + 'px'; v.style.top = r.top + 'px';
+        v.style.width = r.width + 'px'; v.style.height = r.height + 'px';
+        v.style.zIndex = 2;
+      } else {
+        v.style.left = v.style.top = v.style.width = v.style.height = v.style.zIndex = '';
+      }
+      if (av) try { r ? av.setDisplayRect(r.left, r.top, r.width, r.height) : av.setDisplayRect(0, 0, 1920, 1080); } catch (e) {}
+    },
+
+    // há um canal a tocar (ou a abrir)?
+    isActive: function () { return !!cur; },
+
+    // atualiza qualidade/dicas/tempo do ecrã do player (ao passar do player pequeno para ecrã inteiro)
+    refreshUi: function () { showQuality(); updateTimeline(); },
 
     isPlaying: function () {
       if (shakaPlayer) { var v = video(); return !v.paused && !v.ended; }

@@ -25,7 +25,7 @@ window.ViewHome = (function () {
     var id = c.ContentId || it.NodeItemId || it.id || '';
     var sub = c.AiringChannel ? c.AiringChannel.Name : '';
     // programas em direto tocam pelo canal (AssetId, ex. "EPGC419"); o resto ainda não
-    var asset = c.AiringChannel ? c.AiringChannel.AssetId : (it.id ? it.id : '');
+    var asset = c.AiringChannel ? c.AiringChannel.AssetId : (it.id && !c.ContentId ? it.id : '');
     return '<div class="card focusable" data-asset-id="' + esc(asset) + '" data-content-id="' + esc(id) +
            '" data-title="' + esc(title) + '">' +
       (img ? '<img src="' + esc(imgUrl(img)) + '" alt="">' : '<div class="card-noimg"></div>') +
