@@ -29,6 +29,27 @@ window.UI = {
     var tt = document.getElementById('player-time');
     function f(x) { x = Math.floor(x / 1000); return Math.floor(x / 60) + ':' + ('0' + (x % 60)).slice(-2); }
     if (tt) tt.textContent = f(ms) + (dur ? ' / ' + f(dur) : '');
+  },
+  // timeline do direto: barra = janela de 2 h; texto = hora de emissão e atraso para o direto
+  playerTimeline: function (t) {
+    var bar = document.getElementById('player-progress-bar');
+    var span = t.end - t.start;
+    if (bar && span > 0) bar.style.width = Math.max(0, Math.min(100, 100 * (t.pos - t.start) / span)) + '%';
+    var tt = document.getElementById('player-time');
+    if (!tt) return;
+    function two(n) { return ('0' + n).slice(-2); }
+    function dur(s) {
+      s = Math.round(s);
+      var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+      return (h ? h + ':' + two(m) : m) + ':' + two(x);
+    }
+    var clock = t.at ? two(t.at.getHours()) + ':' + two(t.at.getMinutes()) + ':' + two(t.at.getSeconds()) : '';
+    var state = t.paused && !t.seeking ? '❚❚  ' : '';
+    var where = t.live
+      ? (t.atLive ? '<span class="live-badge">● DIRETO</span>'
+                  : '<span class="behind">−' + dur(t.behind) + ' do direto</span>')
+      : dur(t.pos) + ' / ' + dur(t.end);
+    tt.innerHTML = state + (clock ? clock + '   ' : '') + where;
   }
 };
 
@@ -128,6 +149,10 @@ window.App = (function () {
         if (code === K.INFO || code === 73 /* I no PC */) App.showPlayerLog();
         if (code === K.UP) window.Player.cycleQuality(+1);
         if (code === K.DOWN) window.Player.cycleQuality(-1);
+        // recuar/avançar 10 s (como os botões do leitor da app web); tecla mantida acumula
+        if (code === K.LEFT || code === K.REWIND) window.Player.seekBy(-10);
+        if (code === K.RIGHT || code === K.FF) window.Player.seekBy(+10);
+        if (code === K.GREEN || code === 71 /* G no PC */) window.Player.goLive();
         UI.showControls();
       }
       e.preventDefault();

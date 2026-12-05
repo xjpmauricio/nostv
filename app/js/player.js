@@ -148,6 +148,49 @@ window.Player = (function () {
     var name = pref === 'auto' ? 'Automática (' + currentHeight() + ')'
              : pref === 'max' ? currentHeight() + ' (máxima)' : currentHeight();
     el.textContent = 'Qualidade: ' + name + '   ▲▼ mudar';
+    var h = document.getElementById('player-hint');
+    if (h) h.textContent = '◀ ▶ 10 s    OK pausa    verde: direto';
+  }
+
+  // ---------------- timeline (recuar/avançar) ----------------
+  // O direto da NOS guarda 2 h (timeShiftBufferDepth=PT7200S): seekRange() = [início da janela, direto].
+  var LIVE_MARGIN = 12;     // s: até aqui do fim da janela conta como "Direto"
+  var tlTimer = null, seekTarget = null, seekTimer = null;
+
+  function timeline() {
+    if (!shakaPlayer) return null;
+    var v = video(), r = shakaPlayer.seekRange();
+    if (!isFinite(r.end) || r.end <= r.start) return null;
+    var pos = seekTarget !== null ? seekTarget : v.currentTime;
+    var behind = Math.max(0, r.end - pos);
+    var at = null;   // hora de emissão do ponto atual (só em direto)
+    try {
+      if (shakaPlayer.isLive()) {
+        at = seekTarget !== null ? new Date(Date.now() - behind * 1000 - LIVE_MARGIN * 1000)
+                                 : shakaPlayer.getPlayheadTimeAsDate();
+      }
+    } catch (e) {}
+    return { start: r.start, end: r.end, pos: pos, behind: behind, live: shakaPlayer.isLive(),
+             atLive: behind <= LIVE_MARGIN, at: at, paused: v.paused, seeking: seekTarget !== null };
+  }
+  function updateTimeline() { var t = timeline(); if (t) UI.playerTimeline(t); }
+
+  // junta toques seguidos (ou tecla mantida) num só salto, para não pedir segmentos a cada 10 s
+  function seekBy(sec) {
+    if (!shakaPlayer) return;
+    var v = video(), r = shakaPlayer.seekRange();
+    var base = seekTarget !== null ? seekTarget : v.currentTime;
+    seekTarget = Math.max(r.start + 2, Math.min(r.end, base + sec));
+    updateTimeline();
+    clearTimeout(seekTimer);
+    seekTimer = setTimeout(function () {
+      var to = seekTarget; seekTarget = null;
+      if (!shakaPlayer) return;
+      log('saltar para ' + Math.round(shakaPlayer.seekRange().end - to) + ' s antes do direto');
+      v.currentTime = to;
+      if (v.paused) v.play();
+      updateTimeline();
+    }, 450);
   }
 
   // ---------------- motor Shaka (EME) ----------------
@@ -222,7 +265,11 @@ window.Player = (function () {
       shakaPlayer.addEventListener('adaptation', function () { showQuality(); });
       shakaPlayer.addEventListener('variantchanged', function () { showQuality(); });
       log('a reproduzir');
-      v.ontimeupdate = function () { UI.playerTime(v.currentTime * 1000, isFinite(v.duration) ? v.duration * 1000 : 0); };
+      var r = shakaPlayer.seekRange();
+      log('timeline: ' + Math.round(r.end - r.start) + ' s (' + (shakaPlayer.isLive() ? 'direto' : 'a pedido') + ')');
+      v.ontimeupdate = updateTimeline;
+      // em pausa o direto continua a andar: atualizar a barra mesmo sem "timeupdate"
+      clearInterval(tlTimer); tlTimer = setInterval(updateTimeline, 1000);
       return v.play();
     });
   }
@@ -299,6 +346,24 @@ window.Player = (function () {
       UI.toast('Qualidade: ' + opts[i].label);
     },
 
+    // ◀ ▶: recuar/avançar (segundos); no AVPlay, salto relativo do próprio leitor
+    seekBy: function (sec) {
+      if (shakaPlayer) return seekBy(sec);
+      if (!av) return;
+      try { sec > 0 ? av.jumpForward(sec * 1000) : av.jumpBackward(-sec * 1000); } catch (e) { log('salto falhou: ' + e.message); }
+    },
+
+    // volta ao ponto mais recente do direto
+    goLive: function () {
+      if (!shakaPlayer) return;
+      clearTimeout(seekTimer); seekTarget = null;
+      var v = video();
+      v.currentTime = shakaPlayer.seekRange().end;
+      if (v.paused) v.play();
+      log('ir para o direto');
+      updateTimeline();
+    },
+
     isPlaying: function () {
       if (shakaPlayer) { var v = video(); return !v.paused && !v.ended; }
       try { return !!av && av.getState() === 'PLAYING'; } catch (e) { return false; }
@@ -314,6 +379,8 @@ window.Player = (function () {
     // nunca bloqueia o regresso ao menu: cada passo isolado
     stop: function () {
       var c = cur; cur = null;
+      clearInterval(tlTimer); tlTimer = null;
+      clearTimeout(seekTimer); seekTarget = null;
       if (shakaPlayer) {
         var p = shakaPlayer; shakaPlayer = null;
         try { video().pause(); } catch (e) {}

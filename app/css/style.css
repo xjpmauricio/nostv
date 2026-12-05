@@ -81,6 +81,10 @@ html, body { width: 1920px; height: 1080px; overflow: hidden;
 #player-progress-bar { height: 8px; width: 0; background: #8bc53f; border-radius: 4px; }
 #player-time { margin-top: 12px; font-size: 24px; color: #cdd; }
 #player-quality { margin-top: 10px; font-size: 22px; color: #8bc53f; }
+#player-hint { margin-top: 6px; font-size: 22px; color: #9aa; }
+#player-time, #player-hint, #player-quality { white-space: pre; }
+.live-badge { color: #fff; background: #d0021b; padding: 2px 12px; border-radius: 6px; font-weight: bold; }
+.behind { color: #f5c542; }
 #player-debug { display: none; position: absolute; top: 40px; right: 40px; width: 900px; margin: 0;
   padding: 16px; background: rgba(0,0,0,0.8); color: #9f9; font: 18px monospace; white-space: pre-wrap; }
 
