@@ -1,0 +1,234 @@
+/*
+ * Orquestrador da app: arranque, troca de ecrãs, menu e teclado.
+ */
+window.UI = {
+  showScreen: function (id) {
+    Array.prototype.forEach.call(document.querySelectorAll('.screen'), function (s) {
+      s.classList.toggle('active', s.id === id);
+    });
+  },
+  splashStatus: function (t) { var e = document.getElementById('splash-status'); if (e) e.textContent = t; },
+  toast: function (msg) {
+    var t = document.getElementById('toast');
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(t._timer); t._timer = setTimeout(function () { t.classList.remove('show'); }, 4000);
+  },
+  // Controlos do player (padrão das TVs, como na mysamsung): aparecem com qualquer tecla,
+  // escondem-se após 4 s sem teclas enquanto está a tocar.
+  showControls: function () {
+    var ui = document.getElementById('player-ui');
+    ui.className = '';
+    clearTimeout(UI._hideTimer);
+    UI._hideTimer = setTimeout(function () {
+      if (window.Player.isPlaying()) ui.className = 'faded'; else UI.showControls();
+    }, 4000);
+  },
+  playerTime: function (ms, dur) {
+    var bar = document.getElementById('player-progress-bar');
+    if (bar && dur) bar.style.width = (100 * ms / dur) + '%';
+    var tt = document.getElementById('player-time');
+    function f(x) { x = Math.floor(x / 1000); return Math.floor(x / 60) + ':' + ('0' + (x % 60)).slice(-2); }
+    if (tt) tt.textContent = f(ms) + (dur ? ' / ' + f(dur) : '');
+  }
+};
+
+window.App = (function () {
+  var currentView = null;
+  var lastFocused = null; // item focado antes de abrir o player
+  // subpastas abertas dentro de uma secção (Explorar): guardam o conteúdo e o foco anteriores
+  var viewStack = [];
+
+  function buildMenu() {
+    var nav = document.getElementById('main-menu');
+    nav.innerHTML = '';
+    window.CONFIG.menu.items.forEach(function (item) {
+      var b = document.createElement('button');
+      b.className = 'menu-item focusable';
+      b.textContent = item.label;
+      b.setAttribute('data-menu-id', item.id);
+      b.addEventListener('click', function () { openMenu(item); });
+      nav.appendChild(b);
+    });
+  }
+
+  function openMenu(item) {
+    var area = document.getElementById('content-area');
+    currentView = item.id;
+    // marca a secção ativa no menu
+    Array.prototype.forEach.call(document.querySelectorAll('.menu-item'), function (b) {
+      if (b.getAttribute('data-menu-id') === item.id) b.classList.add('active');
+      else b.classList.remove('active');
+    });
+    viewStack = []; // mudar de secção esquece as subpastas abertas
+    area.scrollTop = 0;
+    if (item.id === 'channels') return window.ViewChannels.render(area);
+    if (item.id === 'browse') return window.ViewExplore.render(area, item);
+    return window.ViewHome.render(area, item);
+  }
+
+  function startMenuItem() {
+    var id = window.CONFIG.menu.startItemId;
+    var item = window.CONFIG.menu.items.filter(function (i) { return i.id === id; })[0]
+             || window.CONFIG.menu.items[0];
+    UI.showScreen('screen-main');
+    buildMenu();
+    window.Nav.refresh();
+    openMenu(item);
+  }
+
+  function enterApp() {
+    // Carrega contexto (perfis/conta) e arranca o menu inicial.
+    UI.splashStatus('A carregar perfil…');
+    window.Api.profiles().then(function (p) {
+      // a API real devolve um array [{ ProfileId, ... }]; o mock usa { profiles:[{ id }] }
+      var list = Array.isArray(p) ? p : (p && (p.profiles || p.items)) || [];
+      var prof = list[0] || null;
+      if (prof) window.Api.setContext({ profileId: prof.ProfileId || prof.id,
+                                         accountId: window.Auth.accountId() || prof.accountId });
+    }).catch(function (e) {
+      console.warn('[app] perfis falhou:', e.message);
+      UI.toast('Perfis indisponíveis: ' + e.message);
+    }).then(startMenuItem, startMenuItem);
+  }
+
+  // sem sessão válida: o login faz-se uma vez no PC (Login.cmd) e vem com o Instalar.cmd
+  function showLogin(reason) {
+    UI.showScreen('screen-login');
+    window.Nav.refresh('btn-login-start');
+    document.getElementById('login-text').textContent =
+      (reason || 'Sem sessão NOS') + '. No PC, corre o Login.cmd e depois o Instalar.cmd.';
+    document.getElementById('btn-login-start').onclick = function () {
+      // tentar outra vez (ex.: a rede ainda não estava pronta quando a app abriu)
+      window.Auth.restore();
+      tryLogin();
+    };
+  }
+
+  function tryLogin() {
+    if (!window.Auth.hasSession()) return showLogin('Sem sessão NOS');
+    UI.splashStatus('A iniciar sessão…');
+    window.Auth.ensureFresh().then(enterApp, function (e) {
+      console.warn('[auth]', e.message);
+      if (window.Auth.isFatal(e)) { window.Auth.logout(); showLogin('A sessão NOS expirou'); }
+      else showLogin('Não consegui ligar à NOS (' + e.message + ')');
+    });
+  }
+
+  function onKey(e) {
+    var K = window.KEYS, code = e.keyCode;
+    if (code === 27) code = K.BACK; // Esc no PC = Voltar (a TV nunca envia 27)
+    if (document.getElementById('screen-player').classList.contains('active')) {
+      if (code === K.BACK || code === K.STOP || code === K.EXIT) {
+        // voltar ao menu primeiro; parar o player depois (o leitor pode demorar a largar)
+        clearTimeout(UI._hideTimer);
+        App.backToMain();
+        setTimeout(function () { window.Player.stop(); }, 0);
+      } else {
+        if (code === K.ENTER || code === K.PLAYPAUSE || code === K.PLAY || code === K.PAUSE) window.Player.togglePause();
+        if (code === K.INFO || code === 73 /* I no PC */) App.showPlayerLog();
+        if (code === K.UP) window.Player.cycleQuality(+1);
+        if (code === K.DOWN) window.Player.cycleQuality(-1);
+        UI.showControls();
+      }
+      e.preventDefault();
+      return;
+    }
+    switch (code) {
+      case K.LEFT:  window.Nav.move('LEFT'); break;
+      case K.UP:    window.Nav.move('UP'); break;
+      case K.RIGHT: window.Nav.move('RIGHT'); break;
+      case K.DOWN:  window.Nav.move('DOWN'); break;
+      case K.ENTER: window.Nav.activate(); break;
+      case K.BACK:  // "Voltar" sai da subpasta; no topo fecha a app (como a mysamsung)
+        if (viewStack.length) { App.popView(); break; }
+        try { tizen.application.getCurrentApplication().exit(); } catch (x) {}
+        break;
+      default: break;
+    }
+  }
+
+  return {
+    // OK/clique num item com data-content-id abre o player com o título certo
+    bindContentClicks: function (container, selector) {
+      Array.prototype.forEach.call(container.querySelectorAll(selector), function (c) {
+        c.addEventListener('click', function () {
+          var asset = c.getAttribute('data-asset-id');
+          if (asset) App.openContent(asset, c.getAttribute('data-title'));
+          else UI.toast('Por agora só os canais e programas em direto tocam.');
+        });
+      });
+    },
+
+    // abre uma subvista na área de conteúdo; a anterior fica guardada (sem novo pedido à API ao voltar)
+    pushView: function (renderFn) {
+      var area = document.getElementById('content-area');
+      var saved = document.createElement('div');
+      while (area.firstChild) saved.appendChild(area.firstChild);
+      viewStack.push({ nodes: saved, focus: window.Nav.current(), scroll: area.scrollTop });
+      area.scrollTop = 0;
+      renderFn(area);
+    },
+    popView: function () {
+      var prev = viewStack.pop();
+      if (!prev) return;
+      var area = document.getElementById('content-area');
+      area.innerHTML = '';
+      while (prev.nodes.firstChild) area.appendChild(prev.nodes.firstChild);
+      area.scrollTop = prev.scroll;
+      if (prev.focus && document.body.contains(prev.focus)) window.Nav.setFocus(prev.focus);
+      else window.Nav.refresh();
+    },
+
+    showError: function (container, e) {
+      container.innerHTML = '<div class="error">Erro: ' + Util.esc(e.message) +
+        (e.hint ? '<br><small>' + Util.esc(e.hint) + '</small>' : '') + '</div>';
+    },
+
+    // volta do player para o ecrã principal, com o foco no item que estava selecionado
+    backToMain: function () {
+      document.getElementById('player-debug').style.display = 'none';
+      UI.showScreen('screen-main');
+      if (lastFocused && document.body.contains(lastFocused)) window.Nav.setFocus(lastFocused);
+      else window.Nav.refresh();
+    },
+
+    // assetId de um canal (ex. "EPGC419")
+    openContent: function (assetId, title) {
+      lastFocused = window.Nav.current();
+      UI.showScreen('screen-player');
+      document.getElementById('player-title').textContent = title || '';
+      document.getElementById('player-debug').textContent = '';
+      UI.showControls();
+      window.Player.playAsset(assetId).catch(function (e) {
+        var msg = (e && e.message) || ('erro do leitor ' + (e && e.code));
+        console.warn('[player] falhou: ' + msg + (e && e.data ? ' ' + JSON.stringify(e.data).substr(0, 200) : ''));
+        UI.toast('Não foi possível tocar: ' + msg);
+        App.showPlayerLog();
+      });
+    },
+
+    // registo do player no ecrã (tecla Info, ou automaticamente em erro) — para diagnosticar na TV
+    showPlayerLog: function () {
+      var d = document.getElementById('player-debug');
+      d.textContent = window.Player.log().slice(-12).join('\n');
+      d.style.display = 'block';
+    },
+
+    boot: function () {
+      document.addEventListener('keydown', onKey);
+      if (window.registerTVKeys) window.registerTVKeys();
+      UI.splashStatus('A obter configuração…');
+      window.Bootstrap.load()
+        .then(function () { return window.DeviceManager.init(); })
+        .then(function () {
+          window.Auth.restore();
+          tryLogin();
+        })
+        .catch(function (e) {
+          UI.splashStatus('Erro no arranque: ' + e.message);
+        });
+    }
+  };
+})();
+
+window.addEventListener('load', function () { window.App.boot(); });

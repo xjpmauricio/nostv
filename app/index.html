@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=1920, height=1080">
+    <title>NOS TV</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <!-- Camada de vídeo: o AVPlay desenha aqui, por baixo do HTML -->
+    <object id="av-player" type="application/avplayer"></object>
+    <video id="video"></video>
+
+    <div id="app">
+        <section id="screen-splash" class="screen active">
+            <div class="center">
+                <div class="splash-logo">NOS <span>TV</span></div>
+                <div class="splash-status" id="splash-status">A iniciar…</div>
+            </div>
+        </section>
+
+        <section id="screen-login" class="screen">
+            <div class="center login-box">
+                <h1>NOS <span>TV</span></h1>
+                <p id="login-text">Sem sessão NOS. No PC, corre o Login.cmd e depois o Instalar.cmd.</p>
+                <button class="btn focusable" id="btn-login-start">Tentar outra vez</button>
+            </div>
+        </section>
+
+        <section id="screen-main" class="screen">
+            <nav id="main-menu"></nav>
+            <main id="content-area"></main>
+        </section>
+
+        <section id="screen-player" class="screen">
+            <div id="player-ui">
+                <div id="player-title"></div>
+                <div id="player-progress"><div id="player-progress-bar"></div></div>
+                <div id="player-time"></div>
+                <div id="player-quality"></div>
+            </div>
+            <pre id="player-debug"></pre>
+        </section>
+
+        <div id="toast"></div>
+    </div>
+
+    <!-- A ordem importa -->
+    <script src="js/debug.js"></script>
+    <!-- Shaka Player (o leitor da app web), posto no pacote pelo Instalar.ps1 -->
+    <script src="js/shaka.js"></script>
+    <script src="js/remotelog.js"></script>
+    <script src="js/util.js"></script>
+    <script src="js/config.js"></script>
+    <script src="js/session.js"></script>
+    <script src="js/keys.js"></script>
+    <script src="js/device.js"></script>
+    <script src="js/bootstrap.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/das.js"></script>
+    <script src="js/navigation.js"></script>
+    <script src="js/player.js"></script>
+    <script src="js/views/home.js"></script>
+    <script src="js/views/channels.js"></script>
+    <script src="js/views/explore.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>

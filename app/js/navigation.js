@@ -1,0 +1,66 @@
+/*
+ * Gestor de foco por D-pad (navegação espacial simples).
+ * Elementos focáveis têm a classe "focusable". O foco move-se para o
+ * elemento visível mais próximo na direção premida.
+ */
+window.Nav = (function () {
+  var current = null;
+
+  function focusables() {
+    return Array.prototype.slice.call(document.querySelectorAll('.screen.active .focusable'))
+      .filter(function (el) { return el.offsetParent !== null; });
+  }
+
+  function rect(el) { var r = el.getBoundingClientRect(); return { cx: r.left + r.width / 2, cy: r.top + r.height / 2, r: r }; }
+
+  function setFocus(el) {
+    if (!el) return;
+    if (current) current.classList.remove('focused');
+    current = el;
+    el.classList.add('focused');
+    // Tizen 4 (~Chrome 56) não suporta as opções de scrollIntoView; com "false" alinha em baixo,
+    // o que mantém o menu do topo visível ao descer.
+    try { if (el.scrollIntoView) el.scrollIntoView(false); } catch (e) {}
+  }
+
+  function move(dir) {
+    if (!current) { setFocus(focusables()[0]); return; }
+    var from = rect(current);
+    var best = null, bestScore = Infinity;
+    focusables().forEach(function (el) {
+      if (el === current) return;
+      var to = rect(el);
+      var dx = to.cx - from.cx, dy = to.cy - from.cy;
+      var ok = (dir === 'LEFT' && dx < -1) || (dir === 'RIGHT' && dx > 1) ||
+               (dir === 'UP' && dy < -1) || (dir === 'DOWN' && dy > 1);
+      if (!ok) return;
+      // esquerda/direita só para elementos na mesma linha (sobreposição vertical);
+      // no fim de uma linha a tecla não faz nada, como nas apps de TV
+      if ((dir === 'LEFT' || dir === 'RIGHT') &&
+          (to.r.bottom <= from.r.top || to.r.top >= from.r.bottom)) return;
+      var primary = (dir === 'LEFT' || dir === 'RIGHT') ? Math.abs(dx) : Math.abs(dy);
+      var cross = (dir === 'LEFT' || dir === 'RIGHT') ? Math.abs(dy) : Math.abs(dx);
+      var score = primary + cross * 3;
+      if (score < bestScore) { bestScore = score; best = el; }
+    });
+    if (best) setFocus(best);
+  }
+
+  return {
+    refresh: function (preferId) {
+      var list = focusables();
+      var pref = preferId && document.getElementById(preferId);
+      setFocus(pref && list.indexOf(pref) >= 0 ? pref : list[0]);
+    },
+    // Mantém o foco atual se ainda estiver no ecrã (ex.: no item do menu que abriu a view);
+    // só escolhe o primeiro elemento se o foco se perdeu.
+    ensure: function () {
+      if (current && document.body.contains(current) && current.offsetParent !== null) return;
+      this.refresh();
+    },
+    move: move,
+    current: function () { return current; },
+    setFocus: setFocus,
+    activate: function () { if (current) current.click(); }
+  };
+})();

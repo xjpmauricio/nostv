@@ -1,0 +1,16 @@
+# sessão NOS (tokens) e registo da TV — nunca para o git
+.sessao/
+# pacote gerado pelo Instalar
+build/
+*.wgt
+# ficheiros gerados pelo Instalar dentro de app/js não existem (vão só para build/),
+# mas por segurança:
+app/js/das-web-sdk.js
+app/js/shaka.js
+# Python / editores / sistema
+__pycache__/
+*.pyc
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini

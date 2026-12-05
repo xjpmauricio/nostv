@@ -1,0 +1,95 @@
+﻿# Empacota a app "NOS TV", instala-a na TV Samsung e abre-a.
+# Uso: duplo clique em "Instalar.cmd" (ou: pwsh -File Instalar.ps1 [ip-da-tv] [-SoEmpacotar])
+# Requisitos: Tizen Studio em C:\tizen-studio, modo programador ligado na TV (com o IP deste PC).
+# Assina com o mesmo certificado de autor da app "mysamsung" (perfil "mysamsung"), que a TV já aceita.
+
+param(
+    [string]$TvIp = '192.168.1.172',   # Samsung Q60B (2022, Tizen 6.5); a antiga UE55NU7026 é a 192.168.1.230
+    [switch]$SoEmpacotar   # só cria o .wgt (para testar o build sem a TV)
+)
+
+$ErrorActionPreference = 'Stop'
+$root    = $PSScriptRoot
+$tv      = "${TvIp}:26101"
+$tizen   = 'C:\tizen-studio\tools\ide\bin\tizen.bat'
+$sdb     = 'C:\tizen-studio\tools\sdb.exe'
+$appId   = 'NosTvTizn1.nostv'
+$signProfile = 'mysamsung'
+$wgt     = 'NOSTV.wgt'
+
+function Fail($msg) {
+    Write-Host ""
+    Write-Host $msg -ForegroundColor Red
+    if (-not $SoEmpacotar) { Read-Host "Carrega em Enter para fechar" }
+    exit 1
+}
+function Step($msg) { Write-Host $msg -ForegroundColor Cyan }
+
+if (-not (Test-Path $tizen)) { Fail "Não encontrei o Tizen Studio em C:\tizen-studio." }
+
+# 1) perfil de assinatura (criado pela app mysamsung)
+$profiles = Get-Content 'C:\tizen-studio-data\profile\profiles.xml' -Raw -ErrorAction SilentlyContinue
+if ($profiles -notmatch "profile name=`"$signProfile`"") {
+    Fail "Não encontrei o perfil de assinatura '$signProfile'.`nCorre primeiro o Instalar.cmd da app mysamsung (cria o certificado)."
+}
+
+# 2) empacotar: só a pasta app\ (o código de desenvolvimento em dev\ nunca vai para a TV)
+Step "A empacotar..."
+$build = Join-Path $root 'build'
+if (Test-Path $build) { Remove-Item $build -Recurse -Force }
+Copy-Item (Join-Path $root 'app') $build -Recurse
+if (-not (Test-Path (Join-Path $build 'icon.png'))) { Fail "Falta app\icon.png (gera com tools\make-icon.ps1)." }
+
+# SDK DAS da app web (nostv.pt): descarregado no PC e posto só no pacote (a TV de 2018
+# pode não conseguir carregá-lo diretamente da nostv.pt — certificado/segurança)
+try {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    Invoke-WebRequest 'https://nostv.pt/assets/packages/device_manager/web/lib/das-web-sdk.js' -OutFile (Join-Path $build 'js\das-web-sdk.js') -UseBasicParsing
+    Write-Host "  SDK DAS incluído" -ForegroundColor DarkGray
+} catch { Write-Host "  não consegui descarregar o SDK DAS ($($_.Exception.Message)) — a TV tenta da nostv.pt" -ForegroundColor Yellow }
+
+# Shaka Player (Apache-2.0), o leitor da app web — posto só no pacote
+try {
+    Invoke-WebRequest 'https://cdn.jsdelivr.net/npm/shaka-player@4.3.16/dist/shaka-player.compiled.js' -OutFile (Join-Path $build 'js\shaka.js') -UseBasicParsing
+    Write-Host "  Shaka Player incluído" -ForegroundColor DarkGray
+} catch { Write-Host "  não consegui descarregar o Shaka Player — a TV usa o AVPlay" -ForegroundColor Yellow }
+
+# registo remoto: a app envia o seu log para este PC (dev\logserver.py, porta 8793)
+$udp = New-Object Net.Sockets.Socket([Net.Sockets.AddressFamily]::InterNetwork, [Net.Sockets.SocketType]::Dgram, [Net.Sockets.ProtocolType]::Udp)
+$udp.Connect($TvIp, 1900); $pcIp = $udp.LocalEndPoint.Address.ToString(); $udp.Dispose()
+Set-Content (Join-Path $build 'js\debug.js') "window.NOSTV_LOG_URL = 'http://${pcIp}:8793/log';" -Encoding UTF8
+Write-Host "  registo da TV -> http://${pcIp}:8793 (dev\logserver.py)" -ForegroundColor DarkGray
+
+# sessão NOS do Login.cmd -> js/session.js (só no pacote; app\js\session.js fica vazio)
+$session = Join-Path $root '.sessao\nos-session.json'
+if (Test-Path $session) {
+    $json = (Get-Content $session -Raw -Encoding UTF8 | ConvertFrom-Json) | ConvertTo-Json -Depth 6 -Compress
+    [IO.File]::WriteAllText((Join-Path $build 'js\session.js'), "window.NOS_SESSION = $json;`n", (New-Object Text.UTF8Encoding $false))
+    Write-Host "  sessão NOS incluída (de $((Get-Item $session).LastWriteTime.ToString('g')))" -ForegroundColor DarkGray
+} else {
+    Write-Host "  sem sessão NOS (corre o Login.cmd primeiro para a TV entrar sozinha)" -ForegroundColor Yellow
+}
+
+$out = & $tizen package -t wgt -s $signProfile -- $build 2>&1 | Out-String
+$made = Get-ChildItem $build -Filter *.wgt | Select-Object -First 1
+if (-not $made) { Write-Host $out; Fail "O empacotamento falhou." }
+Rename-Item $made.FullName $wgt -Force
+Write-Host "  $build\$wgt ($([math]::Round((Get-Item (Join-Path $build $wgt)).Length / 1KB)) KB)" -ForegroundColor DarkGray
+if ($SoEmpacotar) { Write-Host "Pacote criado (sem instalar)." -ForegroundColor Green; exit 0 }
+
+# 3) ligar à TV
+Step "A ligar à TV ($tv)..."
+$out = & $sdb connect $tv 2>&1 | Out-String
+if ($out -notmatch 'connected') {
+    Fail "Não consegui ligar à TV em $tv.`nConfirma que a TV está ligada e que o modo programador está ativo com o IP deste PC."
+}
+
+# 4) instalar e abrir
+Step "A instalar na TV..."
+$out = & $tizen install -n $wgt -s $tv -- $build 2>&1 | Out-String
+if ($out -notmatch 'successfully installed') { Write-Host $out; Fail "A instalação falhou." }
+
+Step "A abrir a app na TV..."
+& $tizen run -p $appId -s $tv | Out-Null
+Write-Host "Pronto: NOS TV está a correr na TV." -ForegroundColor Green
+Start-Sleep 2

@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<!-- SÓ PARA DESENVOLVIMENTO NO PC: igual ao index.html, mas carrega primeiro dev/tizen-shim.js
+     (simula o Tizen e a API NOS). Manter a marcação igual à do index.html. Não vai para o .wgt. -->
+<html lang="pt">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=1920, height=1080">
+    <title>NOS TV (DEV)</title>
+    <link rel="stylesheet" href="../app/css/style.css">
+    <style>body { zoom: 0.6; }</style>
+</head>
+<body>
+    <object id="av-player" type="application/avplayer"></object>
+    <video id="video"></video>
+
+    <div id="app">
+        <section id="screen-splash" class="screen active">
+            <div class="center">
+                <div class="splash-logo">NOS <span>TV</span></div>
+                <div class="splash-status" id="splash-status">A iniciar…</div>
+            </div>
+        </section>
+
+        <section id="screen-login" class="screen">
+            <div class="center login-box">
+                <h1>NOS <span>TV</span></h1>
+                <p id="login-text">Sem sessão NOS. No PC, corre o Login.cmd e depois o Instalar.cmd.</p>
+                <button class="btn focusable" id="btn-login-start">Tentar outra vez</button>
+            </div>
+        </section>
+
+        <section id="screen-main" class="screen">
+            <nav id="main-menu"></nav>
+            <main id="content-area"></main>
+        </section>
+
+        <section id="screen-player" class="screen">
+            <div id="player-ui">
+                <div id="player-title"></div>
+                <div id="player-progress"><div id="player-progress-bar"></div></div>
+                <div id="player-time"></div>
+                <div id="player-quality"></div>
+            </div>
+            <pre id="player-debug"></pre>
+        </section>
+
+        <div id="toast"></div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/shaka-player@4.3.16/dist/shaka-player.compiled.js"></script>
+    <script src="tizen-shim.js"></script>
+    <script src="../app/js/util.js"></script>
+    <script src="../app/js/config.js"></script>
+    <script src="../app/js/session.js"></script>
+    <script src="../app/js/keys.js"></script>
+    <script src="../app/js/device.js"></script>
+    <script src="../app/js/bootstrap.js"></script>
+    <script src="../app/js/auth.js"></script>
+    <script src="../app/js/api.js"></script>
+    <script src="../app/js/das.js"></script>
+    <script src="../app/js/navigation.js"></script>
+    <script src="../app/js/player.js"></script>
+    <script src="../app/js/views/home.js"></script>
+    <script src="../app/js/views/channels.js"></script>
+    <script src="../app/js/views/explore.js"></script>
+    <script src="../app/js/app.js"></script>
+</body>
+</html>
