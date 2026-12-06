@@ -28,8 +28,9 @@ Projeto pessoal, para uso com uma assinatura NOS própria.
   `navigation.js` (D-pad), `views/` (Início, Explorar, Canais), `app.js` (arranque, ecrãs, teclas)
 - `app/js/remotelog.js` + `dev/logserver.py`: registo da TV enviado para o PC (porta 8793, `.sessao/tv.log`)
 - `dev/`: versão para o browser do PC (`dev.html?real` usa a sessão real; sem `?real` usa dados simulados)
-- `app/icon.png`: o ícone da app web (`https://nostv.pt/icons/icon-512.png`, 512×512) — é da NOS: não publicar o repo
-- `tools/make-icon.ps1`: gera um ícone genérico alternativo (sem marca NOS)
+- ícone, logótipo e ícones do menu/leitor: são da NOS, por isso não estão no repositório — o `Instalar.ps1`
+  descarrega-os da app web (ex.: `https://nostv.pt/icons/icon-512.png`) só para `build/`
+- `tools/make-icon.ps1`: gera um ícone genérico (sem marca NOS), usado se o download do ícone falhar
 
 ## Instalar na TV a partir do PC
 

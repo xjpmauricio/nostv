@@ -38,7 +38,18 @@ Step "A empacotar..."
 $build = Join-Path $root 'build'
 if (Test-Path $build) { Remove-Item $build -Recurse -Force }
 Copy-Item (Join-Path $root 'app') $build -Recurse
-if (-not (Test-Path (Join-Path $build 'icon.png'))) { Fail "Falta app\icon.png (gera com tools\make-icon.ps1)." }
+# ícone da app (o da app web nostv.pt) — posto só no pacote, não fica no repositório;
+# sem rede, gera-se um ícone genérico "TV"
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$appIcon = Join-Path $build 'icon.png'
+try {
+    Invoke-WebRequest 'https://nostv.pt/icons/icon-512.png' -OutFile $appIcon -UseBasicParsing -TimeoutSec 15
+    Write-Host "  ícone NOS incluído" -ForegroundColor DarkGray
+} catch {
+    & (Join-Path $root 'tools\make-icon.ps1') $appIcon
+    Write-Host "  não consegui descarregar o ícone NOS — uso um ícone genérico" -ForegroundColor Yellow
+}
+if (-not (Test-Path $appIcon)) { Fail "Não foi possível criar o icon.png." }
 
 # SDK DAS da app web (nostv.pt): descarregado no PC e posto só no pacote (a TV de 2018
 # pode não conseguir carregá-lo diretamente da nostv.pt — certificado/segurança)

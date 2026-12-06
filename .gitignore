@@ -7,6 +7,8 @@ build/
 # mas por segurança:
 app/js/das-web-sdk.js
 app/js/shaka.js
+# ícone da app: é o da NOS, descarregado pelo Instalar (só em build/)
+app/icon.png
 # Python / editores / sistema
 __pycache__/
 *.pyc
