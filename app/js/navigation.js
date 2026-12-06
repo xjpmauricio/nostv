@@ -45,6 +45,17 @@ window.Nav = (function () {
       var score = primary + cross * 3;
       if (score < bestScore) { bestScore = score; best = el; }
     });
+    // ao entrar numa coluna/grupo (class "nav-group") vindo de fora, vai para o item escolhido nele
+    // (".nav-prefer" ou ".active"), em vez do que calhar à mesma altura — ex.: na Guia, ► do canal
+    // vai para o dia selecionado, não muda de dia
+    if (best && (dir === 'LEFT' || dir === 'RIGHT')) {
+      var g = best.parentNode;
+      while (g && g !== document.body && !(g.classList && g.classList.contains('nav-group'))) g = g.parentNode;
+      if (g && g !== document.body && !g.contains(current)) {
+        var pref = g.querySelector('.focusable.nav-prefer') || g.querySelector('.focusable.active');
+        if (pref && pref.offsetParent !== null) best = pref;
+      }
+    }
     if (best) setFocus(best);
   }
 

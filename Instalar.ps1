@@ -54,6 +54,30 @@ try {
     Write-Host "  Shaka Player incluído" -ForegroundColor DarkGray
 } catch { Write-Host "  não consegui descarregar o Shaka Player — a TV usa o AVPlay" -ForegroundColor Yellow }
 
+# logótipo NOS do menu (o mesmo da app web) — posto só no pacote, não fica no repositório
+try {
+    New-Item -ItemType Directory -Force (Join-Path $build 'img') | Out-Null
+    Invoke-WebRequest 'https://nostv.pt/assets/assets/icons/logo.svg' -OutFile (Join-Path $build 'img\logo.svg') -UseBasicParsing
+    Write-Host "  logótipo NOS incluído" -ForegroundColor DarkGray
+} catch { Write-Host "  não consegui descarregar o logótipo — o menu mostra 'NOS' em texto" -ForegroundColor Yellow }
+
+# ícones do menu de topo (os da app web: assets/icons/menu-<id>.svg), postos em js\menuicons.js;
+# vêm a preto (a app web pinta-os): passam a "currentColor" para seguirem a cor do texto do menu
+$icons = @{}
+foreach ($id in 'home', 'browse', 'channels', 'guide') {
+    try {
+        $svg = (Invoke-WebRequest "https://nostv.pt/assets/assets/icons/menu-$id.svg" -UseBasicParsing -TimeoutSec 15).Content
+        if ($svg -is [byte[]]) { $svg = [Text.Encoding]::UTF8.GetString($svg) }
+        # só SVG simples: sem scripts nem atributos de eventos
+        if ($svg -match '^\s*<svg' -and $svg -notmatch '(?i)<script|\son\w+\s*=|javascript:') {
+            $icons[$id] = ($svg -replace 'fill="(black|#000000|#000)"', 'fill="currentColor"' -replace 'stroke="(black|#000000|#000)"', 'stroke="currentColor"' -replace '\s+', ' ').Trim()
+        }
+    } catch {}
+}
+$json = ($icons.GetEnumerator() | ForEach-Object { '"' + $_.Key + '":' + (ConvertTo-Json $_.Value -Compress) }) -join ','
+Set-Content -Path (Join-Path $build 'js\menuicons.js') -Value "window.NOSTV_MENU_ICONS = {$json};" -Encoding UTF8
+Write-Host "  ícones do menu incluídos ($($icons.Count)/4)" -ForegroundColor DarkGray
+
 # registo remoto: a app envia o seu log para este PC (dev\logserver.py, porta 8793)
 $udp = New-Object Net.Sockets.Socket([Net.Sockets.AddressFamily]::InterNetwork, [Net.Sockets.SocketType]::Dgram, [Net.Sockets.ProtocolType]::Udp)
 $udp.Connect($TvIp, 1900); $pcIp = $udp.LocalEndPoint.Address.ToString(); $udp.Dispose()

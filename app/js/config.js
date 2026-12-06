@@ -14,8 +14,8 @@ window.NOSTV_CONFIG = {
   bootstrapUrl: 'https://bootstrap.nos.pt/bootstrap/nostv/nostv_android_v3.json',
 
   // Secções que não queremos na TV, mesmo que o bootstrap remoto as traga
-  // (guide = Guia/EPG, store = Videoclube).
-  hiddenMenuIds: ['guide', 'store'],
+  // (store = Videoclube).
+  hiddenMenuIds: ['store'],
 
   // ---- Fallback local (usado se o bootstrap remoto falhar) ----
   fallback: {
@@ -51,7 +51,8 @@ window.NOSTV_CONFIG = {
       items: [
         { id: 'home',     label: 'Início',    url: '/v1/mytv/root?context=ott_mobile_web_v2',          type: 'rails' },
         { id: 'browse',   label: 'Explorar',  url: '/v1/mytv/root?context=explore_area_mobile_web_v1', type: 'sections' },
-        { id: 'channels', label: 'Canais',    url: null,                                                type: 'local' }
+        { id: 'channels', label: 'Canais',    url: null,                                                type: 'local' },
+        { id: 'guide',    label: 'Guia',      url: null,                                                type: 'local' }
       ]
     },
     search: { url: '/v4/search/items', minChars: 3 },

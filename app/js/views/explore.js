@@ -111,6 +111,14 @@ window.ViewExplore = (function () {
     area.innerHTML = '<h1 class="view-title">' + esc(node.Title) + '</h1><div class="loading">A carregar…</div>';
     window.Api.raw(withTop(node.SubNodeItemsNavLink, GRID_TOP)).then(function (d) {
       var list = itemsOf(d);
+      // pasta que devolve outra vez a lista de pastas (ex. Gravações → Últimas devolve Últimas/Filmes/…):
+      // entra logo na que foi escolhida (mesmo NodeItemId), ou na única que houver
+      var folders = list.filter(function (x) { return !x.Content && x.SubNodeItemsNavLink; });
+      var same = folders.filter(function (x) { return node.NodeItemId && x.NodeItemId === node.NodeItemId; })[0] ||
+                 (list.length === 1 ? folders[0] : null);
+      if (same && same.SubNodeItemsNavLink !== node.SubNodeItemsNavLink) {
+        return renderGrid(area, { Title: node.Title, SubNodeItemsNavLink: same.SubNodeItemsNavLink });
+      }
       area.innerHTML = '<h1 class="view-title">' + esc(node.Title) + '</h1><div class="card-grid"></div>';
       var el = area.querySelector('.card-grid');
       if (list.length && !list[0].Content && list[0].SubNodeItemsNavLink) {
@@ -124,6 +132,9 @@ window.ViewExplore = (function () {
   }
 
   return {
+    // abre uma pasta (ex. "Gravações → Últimas" no Início) numa grelha
+    openFolder: openGrid,
+
     // separadores de categorias + filas da categoria escolhida (OK num separador muda de categoria)
     render: function (container, menuItem) {
       container.innerHTML = '<div class="loading">A carregar ' + esc(menuItem.label) + '…</div>';

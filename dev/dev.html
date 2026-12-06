@@ -50,6 +50,10 @@
 
     <script src="https://cdn.jsdelivr.net/npm/shaka-player@4.3.16/dist/shaka-player.compiled.js"></script>
     <script src="tizen-shim.js"></script>
+    <!-- no PC o logótipo vem direto da app web (na TV vem no pacote, posto pelo Instalar.ps1) -->
+    <script>window.NOSTV_LOGO_URL = 'https://nostv.pt/assets/assets/icons/logo.svg';</script>
+    <!-- ícones do menu: os que o Instalar.ps1 gerou em build/ (o nostv.pt não deixa lê-los daqui por CORS) -->
+    <script src="../build/js/menuicons.js"></script>
     <script src="../app/js/util.js"></script>
     <script src="../app/js/config.js"></script>
     <script src="../app/js/session.js"></script>
@@ -65,6 +69,7 @@
     <script src="../app/js/views/channels.js"></script>
     <script src="../app/js/views/explore.js"></script>
     <script src="../app/js/views/detail.js"></script>
+    <script src="../app/js/views/guide.js"></script>
     <script src="../app/js/app.js"></script>
 </body>
 </html>

@@ -98,7 +98,6 @@ window.ViewChannels = (function () {
         '<span class="ch-sub">' + esc(epLabel(m) || (m.Title ? ch.Name || '' : '')) + '</span>' +
         '<span class="ch-bar"><i style="width:' + pct(p) + '%"></i></span>' +
       '</div>' +
-      (playing ? '<span class="ch-live">▶</span>' : '') +
     '</div>';
   }
 
@@ -111,17 +110,13 @@ window.ViewChannels = (function () {
     box.innerHTML = list.length ? list.map(rowHtml).join('')
                                 : '<div class="empty">Nenhum canal ou programa com "' + esc(state.query) + '".</div>';
     Array.prototype.forEach.call(box.querySelectorAll('.ch-row'), function (row) {
+      // ▲▼ só percorrem a lista; OK põe o canal no player (e OK no canal que já está a tocar: ecrã inteiro)
       row.addEventListener('click', function () { choose(state.byKey[row.getAttribute('data-key')]); });
-      // ▲▼ na lista: o player passa para o canal focado (após uma pausa curta, para não abrir
-      // uma sessão de vídeo por cada canal por onde se passa)
-      row._onNavFocus = function () { if (!state.silent) zap(state.byKey[row.getAttribute('data-key')]); };
     });
-    // mantém o foco no mesmo canal depois de redesenhar a lista (sem mudar de canal)
+    // mantém o foco no mesmo canal depois de redesenhar a lista
     if (curKey) {
       var again = box.querySelector('.ch-row[data-key="' + curKey + '"]');
-      state.silent = true;
       window.Nav.setFocus(again || box.querySelector('.ch-row') || state.area.querySelector('#ch-search'));
-      state.silent = false;
     }
   }
 
@@ -137,7 +132,7 @@ window.ViewChannels = (function () {
       '<h1>' + esc(m.Title || ch.Name || '') + '</h1>' +
       '<div class="ch-info-line">' + esc([ch.Name, epLabel(m), m.SubTitle].filter(Boolean).join('  •  ')) + '</div>' +
       (p ? '<div class="ch-info-time">' + esc(times) + '<span class="ch-bar big"><i style="width:' + pct(p) + '%"></i></span></div>' : '') +
-      '<div class="ch-info-hint">▲▼ mudar de canal    OK: ecrã inteiro</div>';
+      '<div class="ch-info-hint">OK num canal: ver no player    OK no canal a tocar: ecrã inteiro</div>';
   }
 
   function miniMessage(t, isError) {
@@ -164,21 +159,8 @@ window.ViewChannels = (function () {
     });
   }
 
-  var ZAP_DELAY = 700;   // ms parado num canal antes de o abrir
-  function zap(ch) {
-    clearTimeout(state.zapTimer);
-    if (!ch || (state.playing && keyOf(state.playing) === keyOf(ch))) return;
-    var s = state;
-    state.zapTimer = setTimeout(function () {
-      if (state !== s) return;
-      var cur = window.Nav.current();
-      if (cur && cur.getAttribute('data-key') === keyOf(ch)) play(ch);
-    }, ZAP_DELAY);
-  }
-
   function choose(ch) {
     if (!ch) return;
-    clearTimeout(state.zapTimer);
     if (state.playing && keyOf(state.playing) === keyOf(ch) && window.Player.isActive()) return fullscreen();
     play(ch);
   }
@@ -208,7 +190,7 @@ window.ViewChannels = (function () {
         container.innerHTML =
           '<div class="ch-page">' +
             '<div class="ch-left">' +
-              '<div class="mini-player focusable" id="mini-player"><div class="mini-msg hidden"></div></div>' +
+              '<div class="mini-player" id="mini-player"><div class="mini-msg hidden"></div></div>' +
               '<div class="ch-info"></div>' +
             '</div>' +
             '<div class="ch-right">' +
@@ -241,7 +223,6 @@ window.ViewChannels = (function () {
     leave: function () {
       if (!state) return;
       clearInterval(state.timer);
-      clearTimeout(state.zapTimer);
       state = null;
       window.Player.stop();
       window.Player.setViewport(null);

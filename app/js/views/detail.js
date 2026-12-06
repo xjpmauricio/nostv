@@ -54,9 +54,10 @@ window.ViewDetail = (function () {
     return parts.join(' • ');
   }
 
-  function render(area, contentId, fallbackTitle) {
+  // link: endereço de detalhe dado pela API (ex. gravações: /v1/nodeitems/personalrecording@…/detail?context=recordings)
+  function render(area, contentId, fallbackTitle, link) {
     area.innerHTML = '<h1 class="view-title">' + esc(fallbackTitle || '') + '</h1><div class="loading">A carregar…</div>';
-    window.Api.raw(detailLink(contentId)).then(function (d) {
+    window.Api.raw(link || detailLink(contentId)).then(function (d) {
       var c = d.Content || d, m = c.Metadata || {}, o = c.OfferInContext || {};
       var title = m.Title || d.Title || fallbackTitle || '';
       var sub = m.SubTitle && m.SubTitle !== title ? m.SubTitle : '';
@@ -68,7 +69,9 @@ window.ViewDetail = (function () {
       if (tr && tr.AssetId) buttons += '<button class="btn focusable" data-act="trailer">Ver trailer</button>';
 
       var notes = [];
-      if (!w) notes.push(action(c, 'watch') ? 'Não incluído na tua subscrição.' :
+      var future = o.EventStartDate && new Date(o.EventStartDate).getTime() > Date.now();
+      if (!w && future) notes.push('Ainda não começou: ' + when(o.EventStartDate) + (o.Source ? ' na ' + o.Source : '') + '.');
+      else if (!w) notes.push(action(c, 'watch') ? 'Não incluído na tua subscrição.' :
                          (c.Providers || []).some(function (p) { return /videoclube/i.test(p.Name); })
                            ? 'Só disponível no Videoclube (não suportado nesta app).' : 'Sem gravação disponível para ver.');
       if (w && o.ExpirationDate) notes.push('Disponível até ' + day(o.ExpirationDate));
@@ -160,8 +163,8 @@ window.ViewDetail = (function () {
 
   return {
     // abre o detalhe numa subvista (Voltar regressa à lista)
-    open: function (contentId, title) {
-      App.pushView(function (area) { render(area, contentId, title); });
+    open: function (contentId, title, link) {
+      App.pushView(function (area) { render(area, contentId, title, link || null); });
     }
   };
 })();

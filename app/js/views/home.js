@@ -25,8 +25,18 @@ window.ViewHome = (function () {
     var id = c.ContentId || it.NodeItemId || it.id || '';
     var sub = c.AiringChannel ? c.AiringChannel.Name : '';
     // programas em direto tocam pelo canal (AssetId, ex. "EPGC419"); o resto ainda não
-    var asset = c.AiringChannel ? c.AiringChannel.AssetId : (it.id && !c.ContentId ? it.id : '');
-    return '<div class="card focusable" data-asset-id="' + esc(asset) + '" data-content-id="' + esc(id) +
+    // só o que está a dar agora toca pelo canal (ex. "Os meus canais"); gravações e programas já
+    // emitidos também trazem AiringChannel, mas esses abrem o detalhe (com "Ver" da gravação)
+    var now = Date.now();
+    var onAir = c.AiringChannel && c.UtcDateTimeStart && c.UtcDateTimeEnd &&
+                new Date(c.UtcDateTimeStart).getTime() <= now && now < new Date(c.UtcDateTimeEnd).getTime();
+    var asset = onAir ? c.AiringChannel.AssetId : (it.id && !c.ContentId ? it.id : '');
+    // pasta (ex. "Gravações" → Últimas/Filmes/…): sem Content, só com a ligação para o que tem dentro
+    var folder = !it.Content && it.SubNodeItemsNavLink ? it.SubNodeItemsNavLink : '';
+    if (folder) { asset = ''; id = ''; }
+    return '<div class="card focusable' + (folder ? ' folder' : '') + '" data-asset-id="' + esc(asset) +
+           '" data-content-id="' + esc(id) + '" data-detail-link="' + esc(it.DetailNodeItemNavLink || '') +
+           '" data-folder="' + esc(folder) + '" data-node-id="' + esc(folder ? it.NodeItemId || '' : '') +
            '" data-title="' + esc(title) + '">' +
       (img ? '<img src="' + esc(imgUrl(img)) + '" alt="">' : '<div class="card-noimg"></div>') +
       '<span class="card-title"><span class="card-t' + (sub ? '' : ' two') + '">' + esc(title) + '</span>' +

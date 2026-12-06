@@ -63,10 +63,27 @@ window.App = (function () {
   function buildMenu() {
     var nav = document.getElementById('main-menu');
     nav.innerHTML = '';
+    // logótipo NOS à esquerda, como na app web (img/logo.svg vem do Instalar.ps1; sem ele, texto)
+    var logo = document.createElement('span');
+    logo.className = 'menu-logo';
+    var img = document.createElement('img');
+    img.alt = 'NOS';
+    img.onerror = function () { logo.textContent = 'NOS'; logo.className = 'menu-logo text'; };
+    img.src = window.NOSTV_LOGO_URL || 'img/logo.svg';
+    logo.appendChild(img);
+    nav.appendChild(logo);
     window.CONFIG.menu.items.forEach(function (item) {
       var b = document.createElement('button');
       b.className = 'menu-item focusable';
-      b.textContent = item.label;
+      // ícone da app web (js/menuicons.js, gerado pelo Instalar.ps1) antes do nome
+      var icon = (window.NOSTV_MENU_ICONS || {})[item.id];
+      if (icon) {
+        var ic = document.createElement('span');
+        ic.className = 'menu-icon';
+        ic.innerHTML = icon;
+        b.appendChild(ic);
+      }
+      b.appendChild(document.createTextNode(item.label));
       b.setAttribute('data-menu-id', item.id);
       b.addEventListener('click', function () { openMenu(item); });
       nav.appendChild(b);
@@ -85,7 +102,9 @@ window.App = (function () {
     if (item.id !== 'channels' && window.ViewChannels.isActive()) window.ViewChannels.leave();
     viewStack = []; // mudar de secção esquece as subpastas abertas
     area.scrollTop = 0;
+    if (item.id !== 'guide' && window.ViewGuide.isActive()) window.ViewGuide.leave();
     if (item.id === 'channels') return window.ViewChannels.render(area);
+    if (item.id === 'guide') return window.ViewGuide.render(area);
     if (item.id === 'browse') return window.ViewExplore.render(area, item);
     return window.ViewHome.render(area, item);
   }
@@ -179,7 +198,23 @@ window.App = (function () {
       return;
     }
     switch (code) {
-      case K.LEFT:  window.Nav.move('LEFT'); break;
+      case K.LEFT:
+        // Canais e Guia: ◄ na lista de canais (ou na pesquisa) volta ao menu de cima, na secção atual
+        // (na Guia, nos dias/programas ◄ continua a mudar de coluna)
+        var cur = window.Nav.current();
+        if (cur && (cur.classList.contains('ch-row') || cur.id === 'ch-search' ||
+                    cur.classList.contains('gd-ch') || cur.id === 'gd-search')) {
+          var tab = document.querySelector('.menu-item.active') || document.querySelector('.menu-item');
+          if (tab) { window.Nav.setFocus(tab); break; }
+        }
+        window.Nav.move('LEFT');
+        // Início: ◄ no primeiro card de uma fila (sem mais nada à esquerda) volta ao menu de cima
+        if (currentView === 'home' && !viewStack.length && window.Nav.current() === cur &&
+            cur && cur.classList.contains('card')) {
+          var homeTab = document.querySelector('.menu-item.active');
+          if (homeTab) window.Nav.setFocus(homeTab);
+        }
+        break;
       case K.UP:    window.Nav.move('UP'); break;
       case K.RIGHT: window.Nav.move('RIGHT'); break;
       case K.DOWN:  window.Nav.move('DOWN'); break;
@@ -198,10 +233,15 @@ window.App = (function () {
       Array.prototype.forEach.call(container.querySelectorAll(selector), function (c) {
         c.addEventListener('click', function () {
           // canal / programa em direto -> toca o canal; outro conteúdo -> página de detalhe
+          // pasta (ex. Gravações → Últimas) -> lista do que tem dentro
           var asset = c.getAttribute('data-asset-id');
           var content = c.getAttribute('data-content-id');
-          if (asset) App.openContent(asset, c.getAttribute('data-title'));
-          else if (content) window.ViewDetail.open(content, c.getAttribute('data-title'));
+          var folder = c.getAttribute('data-folder');
+          var title = c.getAttribute('data-title');
+          if (folder) window.ViewExplore.openFolder({ Title: title, SubNodeItemsNavLink: folder,
+                                                      NodeItemId: c.getAttribute('data-node-id') });
+          else if (asset) App.openContent(asset, title);
+          else if (content) window.ViewDetail.open(content, title, c.getAttribute('data-detail-link'));
           else UI.toast('Este conteúdo não pode ser aberto.');
         });
       });
