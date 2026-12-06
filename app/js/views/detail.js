@@ -66,12 +66,16 @@ window.ViewDetail = (function () {
 
       var buttons = '';
       if (w) buttons += '<button class="btn btn-primary focusable" data-act="watch">▶  Ver</button>';
+      // filme do Videoclube por alugar/comprar: abre a janela do Videoclube (PIN de compra)
+      var buy = (c.Actions || []).filter(function (a) { return /^(rent|purchase)_(tvod|bvod)$/.test(a.Action) && a.SubmitAction; })[0];
+      var buyPrice = buy && ((buy.SubmitAction.Parameters || []).filter(function (p) { return p.Name === 'Price'; })[0] || {}).Value;
+      if (!w && buy) buttons += '<button class="btn btn-primary focusable" data-act="buy">' + esc((buy.Name || 'Alugar') + ' ' + (buyPrice || '')) + '</button>';
       if (tr && tr.AssetId) buttons += '<button class="btn focusable" data-act="trailer">Ver trailer</button>';
 
       var notes = [];
       var future = o.EventStartDate && new Date(o.EventStartDate).getTime() > Date.now();
       if (!w && future) notes.push('Ainda não começou: ' + when(o.EventStartDate) + (o.Source ? ' na ' + o.Source : '') + '.');
-      else if (!w) notes.push(action(c, 'watch') ? 'Não incluído na tua subscrição.' :
+      else if (!w && !buy) notes.push(action(c, 'watch') ?'Não incluído na tua subscrição.' :
                          (c.Providers || []).some(function (p) { return /videoclube/i.test(p.Name); })
                            ? 'Só disponível no Videoclube (não suportado nesta app).' : 'Sem gravação disponível para ver.');
       if (w && o.ExpirationDate) notes.push('Disponível até ' + day(o.ExpirationDate));
@@ -97,6 +101,8 @@ window.ViewDetail = (function () {
         play(w.AssetId, title + (m.Season ? ' — T' + m.Season + ' Ep' + m.Episode : '') + (sub ? ' · ' + sub : ''));
       });
       if (bt) bt.addEventListener('click', function () { play(tr.AssetId, title + ' — trailer'); });
+      var bb = area.querySelector('[data-act=buy]');
+      if (bb) bb.addEventListener('click', function () { window.ViewStore.openItem(c.ContentId || contentId, title); });
 
       var first = area.querySelector('.detail-buttons .focusable');
       if (first) window.Nav.setFocus(first);

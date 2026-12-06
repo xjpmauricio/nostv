@@ -7,8 +7,8 @@
 window.ViewHome = (function () {
   var esc = Util.esc;
 
-  // filas da loja/Videoclube que não queremos (ver hiddenMenuIds)
-  function hiddenRail(r) { return /^\/store\//i.test(r.SubNodeItemsNavLink || ''); }
+  // filas da loja ("Alugueres e compras", "Packs ativos"): cartazes e janela do Videoclube
+  function storeRail(r) { return /^\/store\//i.test(r.SubNodeItemsNavLink || ''); }
 
   var imgUrl = function (u) { return Util.imgUrl(u); };
 
@@ -59,7 +59,7 @@ window.ViewHome = (function () {
 
       window.Api.root(menuItem.url).then(function (data) {
         var rails = (Array.isArray(data) ? data : (data.rails || data.items || data.sections || []))
-          .filter(function (r) { return !hiddenRail(r); });
+          .filter(function (r) { return !r.IsHidden; });
         if (!rails.length) { container.innerHTML = '<div class="empty">Sem conteúdos.</div>'; return; }
 
         container.innerHTML = rails.map(function (r, i) {
@@ -71,7 +71,11 @@ window.ViewHome = (function () {
           var el = document.getElementById('rail-' + i);
           if (r.items || r.contents) return fillRail(el, r.items || r.contents);   // mock
           if (!r.SubNodeItemsNavLink) return fillRail(el, []);
-          window.Api.raw(r.SubNodeItemsNavLink).then(function (d) { fillRail(el, itemsOf(d)); },
+          window.Api.raw(r.SubNodeItemsNavLink).then(function (d) {
+            if (!storeRail(r)) return fillRail(el, itemsOf(d));
+            if (!window.ViewStore.homeRail(el, itemsOf(d))) fillRail(el, []);
+            window.Nav.ensure();
+          },
             function (e) { console.warn('[home] fila', r.Title, e.message); fillRail(el, []); });
         });
       }).catch(function (e) { App.showError(container, e); });

@@ -33,6 +33,41 @@ html, body { width: 1920px; height: 1080px; overflow: hidden;
 .menu-logo.text { font-size: 40px; font-weight: bold; letter-spacing: 3px; color: #fff; margin-top: 30px; }
 .menu-item { display: inline-block; background: transparent; color: #cdd; border: none; font-size: 30px;
   padding: 14px 30px; margin: 26px 12px 0 0; border-radius: 30px; }
+/* à direita: lupa e avatar (redondos, como na app web) */
+.menu-right { position: absolute; right: 60px; top: 22px; }
+.menu-round { display: inline-block; vertical-align: middle; width: 66px; height: 66px; margin-left: 22px; padding: 0;
+  border: 0; border-radius: 33px; background: transparent; color: #fff; overflow: hidden; }
+.menu-round svg { width: 34px; height: 34px; display: block; margin: 16px auto; }
+.menu-round img { width: 66px; height: 66px; display: block; object-fit: cover; }
+.menu-glyph { font-size: 34px; line-height: 66px; }
+.menu-avatar { background: #2a2a36; }
+.menu-round.focusable.focused { outline: none; background: #8bc53f; color: #0a0a0f; box-shadow: 0 0 0 4px #8bc53f; }
+.menu-round.active { background: #2a2a36; }
+
+/* pesquisa */
+.search-title { font-size: 40px; margin-bottom: 22px; }
+.search-box { width: 820px; margin-bottom: 30px; }
+.search-results .card-grid { margin-top: 6px; }
+.search-empty { text-align: center; padding-top: 120px; color: #aab; }
+.search-empty-ic { font-size: 90px; line-height: 90px; color: #778; }
+.search-empty h2 { font-size: 44px; color: #dde; margin: 16px 0 10px; }
+.search-empty p { font-size: 26px; }
+
+/* painel "Definições" (avatar), à direita */
+.side-modal .side-panel { position: absolute; top: 0; right: 0; bottom: 0; width: 720px; background: #15151f; padding: 50px 60px; }
+.side-panel h1 { font-size: 46px; margin-bottom: 40px; }
+.side-profile { text-align: center; margin-bottom: 40px; }
+.side-profile img, .side-noimg { width: 150px; height: 150px; border-radius: 75px; display: block; margin: 0 auto 14px; object-fit: cover; }
+.side-noimg { background: #2a2a36; font-size: 70px; line-height: 150px; }
+.side-nick { font-size: 30px; }
+.side-row { display: block; width: 100%; text-align: left; background: #22222e; color: #fff; border: 0; border-radius: 14px;
+  padding: 18px 28px; margin-bottom: 18px; font-size: 30px; font-weight: bold; }
+.side-row small { display: block; font-size: 20px; font-weight: normal; color: #aab; margin-bottom: 4px; }
+.side-row.focusable.focused { outline: none; background: #8bc53f; color: #0a0a0f; }
+.side-row.focused small { color: #0a0a0f; }
+.side-note { min-height: 70px; font-size: 22px; color: #f5c542; line-height: 30px; }
+.side-ver { position: absolute; left: 60px; bottom: 40px; font-size: 20px; color: #778; }
+
 #content-area { position: absolute; top: 110px; left: 0; right: 0; bottom: 0; overflow: hidden; padding: 30px 60px; }
 
 /* Rails / cards */
@@ -141,6 +176,63 @@ html, body { width: 1920px; height: 1080px; overflow: hidden;
 .more-box { line-height: 170px; text-align: center; font-size: 30px; color: #8bc53f; background: #15151f; }
 .card.unavailable img { opacity: .35; }
 .card.unavailable .card-sub { color: #ff8a8a; }
+
+/* Videoclube: cartazes verticais com preço (ou nome da pasta) por baixo */
+.poster-rail { height: 460px; }
+.poster-rail .rail-items { height: 410px; }
+.card.poster { width: 236px; background: transparent; border-radius: 12px; overflow: visible; }
+.card.poster img, .poster-noimg { width: 236px; height: 354px; border-radius: 12px; object-fit: cover; }
+.poster-noimg { line-height: 1.3; padding: 140px 14px 0; text-align: center; font-size: 26px; color: #cdd; }
+.poster-noimg.more-box { padding: 0; line-height: 354px; }
+.poster-label { display: block; padding: 8px 4px 0; font-size: 22px; color: #dde; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card.poster.focused:after { bottom: auto; height: 354px; border-radius: 12px; }
+.poster-grid .card.poster { margin-bottom: 30px; }
+
+/* fila vazia com texto explicativo (ex. "Alugueres e compras" sem alugueres) */
+.rail-tip { display: inline-block; width: 900px; height: 170px; padding: 0 40px 0 30px; border-radius: 14px; background: #1c1c28;
+  box-shadow: inset 5px 0 0 #6b6fd6; font-size: 24px; color: #aab; line-height: 34px; white-space: normal; vertical-align: top;
+  display: -webkit-box; -webkit-box-align: center; }
+.rail-tip-ic { display: inline-block; width: 34px; height: 34px; line-height: 30px; margin-right: 18px; border: 2px solid #aab;
+  border-radius: 17px; text-align: center; font-size: 20px; font-weight: bold; vertical-align: middle; }
+
+/* janela de um filme (como a da app web) */
+.modal { position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 20; background: rgba(0,0,0,.72); }
+.modal-panel { position: absolute; left: 260px; right: 260px; top: 50px; bottom: 50px; background: #15151f;
+  border-radius: 20px; overflow: hidden; }
+.modal-hero { position: relative; height: 620px; overflow: hidden; }
+.modal-hero img { width: 100%; height: 620px; object-fit: cover; display: block; }
+.modal-fade { position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+  background: -webkit-linear-gradient(top, rgba(21,21,31,0) 30%, #15151f 100%); background: linear-gradient(rgba(21,21,31,0) 30%, #15151f 100%); }
+.modal-head { position: absolute; left: 50px; right: 50px; bottom: 20px; }
+.modal-head h1 { font-size: 52px; margin-bottom: 8px; text-shadow: 0 2px 8px #000; }
+.modal-head .detail-source { margin-bottom: 22px; }
+.modal-main .btn { margin: 0 20px 0 0; font-size: 28px; padding: 16px 46px; }
+.modal-round { margin-top: 22px; }
+.round-btn { display: inline-block; vertical-align: top; width: 170px; margin-right: 20px; background: transparent; border: 0;
+  color: #dde; font-size: 20px; text-align: center; padding: 6px 0; border-radius: 14px; }
+.round-ic { display: block; width: 64px; height: 64px; line-height: 64px; margin: 0 auto 8px; border-radius: 32px;
+  background: #2a2a36; color: #fff; font-size: 28px; }
+.round-btn.focusable.focused { outline: none; background: transparent; color: #8bc53f; }
+.round-btn.focused .round-ic { background: #8bc53f; color: #0a0a0f; }
+.modal-body { padding: 10px 50px 30px; }
+.modal-body .detail-imdb { display: inline-block; margin-bottom: 8px; }
+.modal-close { position: absolute; top: 24px; right: 24px; z-index: 3; width: 64px; height: 64px; border-radius: 32px;
+  border: 0; background: rgba(0,0,0,.55); color: #fff; font-size: 30px; }
+.modal-close.focusable.focused { outline: none; background: #8bc53f; color: #0a0a0f; }
+
+/* PIN de compra */
+.pin-box { padding: 90px 80px 0; text-align: center; }
+.pin-box h2 { font-size: 46px; margin-bottom: 14px; }
+.pin-what { font-size: 28px; color: #cdd; margin-bottom: 50px; }
+.pin-ask { font-size: 32px; margin-bottom: 26px; }
+.pin-dots i { display: inline-block; width: 30px; height: 30px; margin: 0 14px; border-radius: 15px; border: 3px solid #cdd; }
+.pin-dots i.on { background: #8bc53f; border-color: #8bc53f; }
+.pin-msg { height: 40px; margin: 22px 0 18px; font-size: 26px; color: #ff8a8a; }
+.pin-msg.ok { color: #cdd; }
+.pin-keys { margin-bottom: 40px; white-space: nowrap; }
+.pin-key { width: 84px; height: 84px; margin: 0 5px; padding: 0; border-radius: 42px; border: 0; background: #2a2a36; color: #fff; font-size: 34px; }
+.pin-key.wide { width: 120px; }
+.pin-key.focusable.focused { outline: none; background: #8bc53f; color: #0a0a0f; }
 
 /* Detalhe */
 .detail { position: relative; min-height: 900px; }

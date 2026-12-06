@@ -4,7 +4,7 @@
  */
 window.Bootstrap = (function () {
   // nomes de menu em português (o bootstrap só traz o "deeplink.name", ex.: "inicio")
-  var LABELS = { home: 'Início', browse: 'Explorar', channels: 'Canais', guide: 'Guia' };
+  var LABELS = { home: 'Início', browse: 'Explorar', channels: 'Canais', guide: 'Guia', store: 'Videoclube' };
 
   // retira do menu as secções que não queremos (config.hiddenMenuIds)
   function filterMenu(cfg) {

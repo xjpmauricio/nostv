@@ -88,6 +88,78 @@ window.App = (function () {
       b.addEventListener('click', function () { openMenu(item); });
       nav.appendChild(b);
     });
+    // à direita, como na app web: lupa (pesquisa) e o avatar do perfil em sessão (definições)
+    var right = document.createElement('span');
+    right.className = 'menu-right';
+    var s = document.createElement('button');
+    s.className = 'menu-round focusable';
+    s.setAttribute('data-menu-id', 'search');
+    s.innerHTML = (window.NOSTV_MENU_ICONS || {}).search || '<span class="menu-glyph">⌕</span>';
+    s.addEventListener('click', function () { openMenu({ id: 'search', label: 'Pesquisa' }); });
+    var a = document.createElement('button');
+    a.className = 'menu-round menu-avatar focusable';
+    a.id = 'menu-avatar';
+    a.addEventListener('click', openProfile);
+    right.appendChild(s);
+    right.appendChild(a);
+    nav.appendChild(right);
+    drawAvatar();
+  }
+
+  // ---------- perfil em sessão (avatar no menu + painel "Definições") ----------
+  var profile = null;
+  function drawAvatar() {
+    var a = document.getElementById('menu-avatar');
+    if (!a) return;
+    var img = profile && profile.Avatar && profile.Avatar.Image && profile.Avatar.Image.Url;
+    var nick = (profile && profile.Nickname) || '';
+    if (img) a.innerHTML = '<img src="' + Util.esc(Util.imgUrl(img)) + '" alt="">';
+    else a.innerHTML = '<span class="menu-glyph">' + Util.esc((nick.charAt(0) || '•').toUpperCase()) + '</span>';
+  }
+
+  function openProfile() {
+    var back = window.Nav.current();
+    var el = document.createElement('div');
+    el.className = 'modal open side-modal';
+    var img = profile && profile.Avatar && profile.Avatar.Image && profile.Avatar.Image.Url;
+    var nick = (profile && profile.Nickname) || 'Perfil';
+    var ver = '';
+    try { ver = tizen.application.getCurrentApplication().appInfo.version; } catch (x) {}
+    el.innerHTML =
+      '<div class="side-panel">' +
+        '<h1>Definições</h1>' +
+        '<div class="side-profile">' +
+          (img ? '<img src="' + Util.esc(Util.imgUrl(img)) + '" alt="">' : '<span class="side-noimg">' + Util.esc(nick.charAt(0).toUpperCase()) + '</span>') +
+          '<div class="side-nick">' + Util.esc(nick) + '</div>' +
+        '</div>' +
+        '<button class="side-row focusable" data-act="close"><small>Voltar</small>Fechar definições</button>' +
+        '<button class="side-row focusable" data-act="logout"><small>Sessão NOS</small>Terminar sessão</button>' +
+        '<div class="side-note"></div>' +
+        '<div class="side-ver">NOS TV para Samsung' + (ver ? ' · ' + Util.esc(ver) : '') + '</div>' +
+      '</div>';
+    document.getElementById('screen-main').appendChild(el);
+    function close() {
+      if (el.parentNode) el.parentNode.removeChild(el);
+      App._closeSide = null;
+      if (back && document.body.contains(back)) window.Nav.setFocus(back); else window.Nav.refresh();
+    }
+    App._closeSide = close;
+    var confirm = false;
+    el.querySelector('[data-act=close]').addEventListener('click', close);
+    el.querySelector('[data-act=logout]').addEventListener('click', function () {
+      // pede confirmação: depois disto a TV só volta a entrar com o Login.cmd + Instalar no PC
+      if (!confirm) {
+        confirm = true;
+        el.querySelector('.side-note').textContent =
+          'Carrega OK outra vez para confirmar. Para voltar a entrar é preciso correr o Login.cmd e o Instalar no PC.';
+        return;
+      }
+      close();
+      try { window.Player.stop(); } catch (x) {}
+      window.Auth.logout();
+      showLogin('Sessão terminada');
+    });
+    window.Nav.setFocus(el.querySelector('[data-act=close]'));
   }
 
   function openMenu(item) {
@@ -106,6 +178,8 @@ window.App = (function () {
     if (item.id === 'channels') return window.ViewChannels.render(area);
     if (item.id === 'guide') return window.ViewGuide.render(area);
     if (item.id === 'browse') return window.ViewExplore.render(area, item);
+    if (item.id === 'store') return window.ViewStore.render(area, item);
+    if (item.id === 'search') return window.ViewSearch.render(area);
     return window.ViewHome.render(area, item);
   }
 
@@ -126,6 +200,7 @@ window.App = (function () {
       // a API real devolve um array [{ ProfileId, ... }]; o mock usa { profiles:[{ id }] }
       var list = Array.isArray(p) ? p : (p && (p.profiles || p.items)) || [];
       var prof = list[0] || null;
+      profile = prof;
       if (prof) window.Api.setContext({ profileId: prof.ProfileId || prof.id,
                                          accountId: window.Auth.accountId() || prof.accountId });
     }).catch(function (e) {
@@ -197,6 +272,14 @@ window.App = (function () {
       e.preventDefault();
       return;
     }
+    // painel de definições (avatar): Voltar fecha-o
+    if (App._closeSide && code === K.BACK) { App._closeSide(); e.preventDefault(); return; }
+    // janela de um filme do Videoclube: Voltar fecha-a (ou sai do PIN); números escrevem o PIN
+    if (window.ViewStore.isModalOpen()) {
+      if (code === K.BACK) { window.ViewStore.back(); e.preventDefault(); return; }
+      if (code >= 48 && code <= 57) { window.ViewStore.digit(code - 48); e.preventDefault(); return; }
+      if (code >= 96 && code <= 105) { window.ViewStore.digit(code - 96); e.preventDefault(); return; }
+    }
     switch (code) {
       case K.LEFT:
         // Canais e Guia: ◄ na lista de canais (ou na pesquisa) volta ao menu de cima, na secção atual
@@ -209,8 +292,10 @@ window.App = (function () {
         }
         window.Nav.move('LEFT');
         // Início: ◄ no primeiro card de uma fila (sem mais nada à esquerda) volta ao menu de cima
-        if (currentView === 'home' && !viewStack.length && window.Nav.current() === cur &&
-            cur && cur.classList.contains('card')) {
+        // (o mesmo no Videoclube, nos cartazes e separadores; nunca com a janela de um filme aberta)
+        if ((currentView === 'home' || currentView === 'store') && !viewStack.length && window.Nav.current() === cur &&
+            cur && (cur.classList.contains('card') || cur.classList.contains('subtab')) &&
+            !window.ViewStore.isModalOpen()) {
           var homeTab = document.querySelector('.menu-item.active');
           if (homeTab) window.Nav.setFocus(homeTab);
         }

@@ -20,7 +20,8 @@ window.registerTVKeys = function () {
   var wanted = ['MediaPlay', 'MediaPause', 'MediaPlayPause', 'MediaStop',
                 'MediaRewind', 'MediaFastForward',
                 'ColorF0Red', 'ColorF1Green', 'ColorF2Yellow', 'ColorF3Blue',
-                'ChannelUp', 'ChannelDown', 'Info'];
+                'ChannelUp', 'ChannelDown', 'Info',
+                '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];   // números: PIN de compra do Videoclube
   wanted.forEach(function (k) {
     try { tizen.tvinputdevice.registerKey(k); }
     catch (e) { console.warn('[keys] não registou', k, e && e.message); }

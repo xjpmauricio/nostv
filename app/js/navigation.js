@@ -7,7 +7,9 @@ window.Nav = (function () {
   var current = null;
 
   function focusables() {
-    return Array.prototype.slice.call(document.querySelectorAll('.screen.active .focusable'))
+    // com uma janela aberta (ex.: filme do Videoclube) o foco fica dentro dela
+    var modal = document.querySelector('.screen.active .modal.open');
+    return Array.prototype.slice.call((modal || document).querySelectorAll(modal ? '.focusable' : '.screen.active .focusable'))
       .filter(function (el) { return el.offsetParent !== null; });
   }
 
@@ -41,8 +43,13 @@ window.Nav = (function () {
       if ((dir === 'LEFT' || dir === 'RIGHT') &&
           (to.r.bottom <= from.r.top || to.r.top >= from.r.bottom)) return;
       var primary = (dir === 'LEFT' || dir === 'RIGHT') ? Math.abs(dx) : Math.abs(dy);
-      var cross = (dir === 'LEFT' || dir === 'RIGHT') ? Math.abs(dy) : Math.abs(dx);
-      var score = primary + cross * 3;
+      // desvio lateral: 0 quando os dois elementos se sobrepõem nessa direção (ex.: ▲ dos resultados da
+      // pesquisa para o campo largo por cima, cujo centro fica longe); o desvio entre centros só desempata
+      var gap = (dir === 'LEFT' || dir === 'RIGHT')
+        ? Math.max(0, to.r.top - from.r.bottom, from.r.top - to.r.bottom)
+        : Math.max(0, to.r.left - from.r.right, from.r.left - to.r.right);
+      var center = (dir === 'LEFT' || dir === 'RIGHT') ? Math.abs(dy) : Math.abs(dx);
+      var score = primary + gap * 3 + center * 0.2;
       if (score < bestScore) { bestScore = score; best = el; }
     });
     // ao entrar numa coluna/grupo (class "nav-group") vindo de fora, vai para o item escolhido nele

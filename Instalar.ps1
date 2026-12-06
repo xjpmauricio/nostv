@@ -64,9 +64,10 @@ try {
 # ícones do menu de topo (os da app web: assets/icons/menu-<id>.svg), postos em js\menuicons.js;
 # vêm a preto (a app web pinta-os): passam a "currentColor" para seguirem a cor do texto do menu
 $icons = @{}
-foreach ($id in 'home', 'browse', 'channels', 'guide') {
+foreach ($id in 'home', 'browse', 'channels', 'guide', 'store', 'search') {
     try {
-        $svg = (Invoke-WebRequest "https://nostv.pt/assets/assets/icons/menu-$id.svg" -UseBasicParsing -TimeoutSec 15).Content
+        $file = if ($id -eq 'search') { 'search.svg' } else { "menu-$id.svg" }   # lupa do menu de topo
+        $svg = (Invoke-WebRequest "https://nostv.pt/assets/assets/icons/$file" -UseBasicParsing -TimeoutSec 15).Content
         if ($svg -is [byte[]]) { $svg = [Text.Encoding]::UTF8.GetString($svg) }
         # só SVG simples: sem scripts nem atributos de eventos
         if ($svg -match '^\s*<svg' -and $svg -notmatch '(?i)<script|\son\w+\s*=|javascript:') {
@@ -76,7 +77,7 @@ foreach ($id in 'home', 'browse', 'channels', 'guide') {
 }
 $json = ($icons.GetEnumerator() | ForEach-Object { '"' + $_.Key + '":' + (ConvertTo-Json $_.Value -Compress) }) -join ','
 Set-Content -Path (Join-Path $build 'js\menuicons.js') -Value "window.NOSTV_MENU_ICONS = {$json};" -Encoding UTF8
-Write-Host "  ícones do menu incluídos ($($icons.Count)/4)" -ForegroundColor DarkGray
+Write-Host "  ícones do menu incluídos ($($icons.Count)/6)" -ForegroundColor DarkGray
 
 # registo remoto: a app envia o seu log para este PC (dev\logserver.py, porta 8793)
 $udp = New-Object Net.Sockets.Socket([Net.Sockets.AddressFamily]::InterNetwork, [Net.Sockets.SocketType]::Dgram, [Net.Sockets.ProtocolType]::Udp)

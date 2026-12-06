@@ -52,7 +52,11 @@ window.Api = (function () {
               ? 'Não autorizado.'
               : 'Provável falha de assinatura: falta o Nagra DAS SDK de TV (ver ANALISE.md §5).';
           }
-          throw err;
+          // a API explica muitos erros em { Info:{ Code, Title, Message } } (ex.: PIN errado)
+          return r.text().then(function (t) {
+            try { var j = JSON.parse(t); err.info = (j && (j.Info || j)) || null; } catch (x) {}
+            throw err;
+          }, function () { throw err; });
         }
         var ct = r.headers.get('content-type') || '';
         return ct.indexOf('json') >= 0 ? r.json() : r.text();
