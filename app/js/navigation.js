@@ -54,8 +54,8 @@ window.Nav = (function () {
     });
     // ao entrar numa coluna/grupo (class "nav-group") vindo de fora, vai para o item escolhido nele
     // (".nav-prefer" ou ".active"), em vez do que calhar à mesma altura — ex.: na Guia, ► do canal
-    // vai para o dia selecionado, não muda de dia
-    if (best && (dir === 'LEFT' || dir === 'RIGHT')) {
+    // vai para o dia selecionado, não muda de dia; em Canais, ▼ do menu/pesquisa vai para o canal a tocar
+    if (best) {
       var g = best.parentNode;
       while (g && g !== document.body && !(g.classList && g.classList.contains('nav-group'))) g = g.parentNode;
       if (g && g !== document.body && !g.contains(current)) {

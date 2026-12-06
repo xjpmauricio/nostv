@@ -280,6 +280,23 @@ html, body { width: 1920px; height: 1080px; overflow: hidden;
   background: -webkit-linear-gradient(top, rgba(0,0,0,0), rgba(0,0,0,.9));
   background: linear-gradient(rgba(0,0,0,0), rgba(0,0,0,.9)); }
 #player-ui.faded { opacity: 0; }
+/* ícones ao centro (recuar 10 s | pausa/play | avançar 10 s), como no leitor da app web */
+#player-center { position: absolute; left: 0; right: 0; top: 50%; margin-top: -70px; height: 140px; text-align: center;
+  color: #f7f7f8; -webkit-transition: opacity .4s; transition: opacity .4s; }
+#player-center.hidden { opacity: 0; }
+#player-center span { display: inline-block; vertical-align: middle; width: 96px; height: 96px; margin: 0 40px;
+  border-radius: 50%; background: rgba(0,0,0,.45); }
+#player-center span.big { width: 140px; height: 140px; }
+#player-center svg { display: block; width: 60px; height: 60px; margin: 18px; }
+#player-center span.big svg { width: 84px; height: 84px; margin: 28px; }
+#player-center b { display: block; font-size: 36px; line-height: 96px; }
+#player-center span.big b { line-height: 140px; font-size: 52px; }
+/* tecla premida: destaque verde breve */
+#player-center span.hit { -webkit-animation: pc-hit .5s ease-out; animation: pc-hit .5s ease-out; }
+@-webkit-keyframes pc-hit { 0% { background: #8bc53f; color: #0a0a0f; -webkit-transform: scale(1.15); } 100% { background: rgba(0,0,0,.45); -webkit-transform: scale(1); } }
+@keyframes pc-hit { 0% { background: #8bc53f; color: #0a0a0f; transform: scale(1.15); } 100% { background: rgba(0,0,0,.45); transform: scale(1); } }
+/* em pausa: só o play ao centro */
+#player-center.paused span[data-k=rew], #player-center.paused span[data-k=fwd] { visibility: hidden; }
 #player-title { font-size: 40px; margin-bottom: 20px; }
 #player-progress { height: 8px; background: rgba(255,255,255,.25); border-radius: 4px; }
 #player-progress-bar { height: 8px; width: 0; background: #8bc53f; border-radius: 4px; }

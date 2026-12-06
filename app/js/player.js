@@ -51,10 +51,17 @@ window.Player = (function () {
     });
   }
 
+  // A sessão Nagra aberta fica guardada até ser fechada: se a app for morta a meio (reinstalar, desligar a TV,
+  // fechar à força) não há tempo para o teardown, e a sessão ficava a ocupar o limite da conta (erro 1007).
+  // No arranque seguinte fecha-se a que ficou pendurada.
+  var SSM_KEY = 'nostv.ssm.open';
+  function remember(token) { try { token ? localStorage.setItem(SSM_KEY, token) : localStorage.removeItem(SSM_KEY); } catch (e) {} }
+
   function ssmSetup(pb) {
     if (!pb.SessionControl) return Promise.resolve(null);
     return postJson(nagra().ssmSetupUrl, pb.ClmToken).then(function (j) {
       log('SSM setup ok (heartbeat ' + j.heartbeat + 's)');
+      remember(j.sessionToken || null);
       return j.sessionToken || null;
     }, function (e) {
       // 1007: limite de sessões em simultâneo (sessões antigas expiram sozinhas em poucos minutos)
@@ -62,21 +69,36 @@ window.Player = (function () {
       throw e;
     });
   }
-  function ssmTeardown(token, sync) {
+  function ssmTeardown(token, unloading) {
     if (!token) return;
-    if (sync) {   // ao fechar a app: pedido síncrono, para sair antes de a página morrer
+    if (unloading) {
+      // a página vai morrer: fetch com keepalive sobrevive ao fecho (o XHR síncrono é bloqueado pelos browsers
+      // novos); se nem isso chegar, fica guardada e fecha-se no próximo arranque
       try {
-        var x = new XMLHttpRequest();
-        x.open('POST', nagra().ssmTeardownUrl, false);
-        x.setRequestHeader('Content-Type', 'application/json');
-        x.setRequestHeader('nv-authorizations', token);
-        x.send(null);
+        fetch(nagra().ssmTeardownUrl, { method: 'POST', keepalive: true,
+          headers: { 'Content-Type': 'application/json', 'nv-authorizations': token } });
       } catch (e) {}
       return;
     }
-    postJson(nagra().ssmTeardownUrl, token).then(function () { log('SSM teardown ok'); },
-      function (e) { log('SSM teardown falhou: ' + e.message); });
+    postJson(nagra().ssmTeardownUrl, token).then(function () {
+      log('SSM teardown ok');
+      try { if (localStorage.getItem(SSM_KEY) === token) remember(null); } catch (e) {}
+    }, function (e) { log('SSM teardown falhou: ' + e.message); });
   }
+
+  // arranque: fechar a sessão que a execução anterior deixou aberta
+  (function closeLeftover() {
+    var old = null; try { old = localStorage.getItem(SSM_KEY); } catch (e) {}
+    if (!old) return;
+    remember(null);
+    // espera pela configuração (URL do teardown) antes de pedir
+    var tries = 0;
+    (function go() {
+      if (!(window.CONFIG && window.CONFIG.streaming)) { if (++tries < 60) setTimeout(go, 500); return; }
+      postJson(nagra().ssmTeardownUrl, old).then(function () { console.log('[player] sessão de vídeo anterior fechada'); },
+        function (e) { console.log('[player] sessão anterior já tinha expirado (' + e.message + ')'); });
+    })();
+  })();
 
   function licenseTarget(c) {
     var renewal = c.licenses > 0 && c.sessionToken;
@@ -311,9 +333,9 @@ window.Player = (function () {
   }
 
   // app fechada/reinstalada a meio de um canal: fechar a sessão Nagra (não ocupar o limite da conta)
-  window.addEventListener('beforeunload', function () {
-    if (cur && cur.sessionToken) ssmTeardown(cur.sessionToken, true);
-  });
+  function onUnload() { if (cur && cur.sessionToken) ssmTeardown(cur.sessionToken, true); }
+  window.addEventListener('beforeunload', onUnload);
+  window.addEventListener('pagehide', onUnload);
 
   return {
     log: function () { return dbg.slice(); },
@@ -322,15 +344,26 @@ window.Player = (function () {
     playAsset: function (assetId) {
       Player.stop();
       dbg = [];
+      // página de desenvolvimento no PC: sem Widevine o vídeo nunca toca, e cada tentativa
+      // abriria uma sessão Nagra que ocupava o limite da conta (a TV deixava de conseguir tocar)
+      if (window.NOSTV_DEV_NO_PLAYBACK) {
+        log('asset ' + assetId + ': reprodução desligada no PC (dev)');
+        return Promise.reject(new Error('reprodução desligada na página de desenvolvimento'));
+      }
       var engine = shakaAvailable() ? 'shaka' : 'avplay';
       log('asset ' + assetId + ' (motor ' + engine + ')');
       return window.Api.playbackPath(assetId).then(function (pb) {
         log('path ok (SessionControl ' + pb.SessionControl + ')');
         cur = { pb: pb, sessionToken: null, licenses: 0, engine: engine };
+        var mine = cur;
         return ssmSetup(pb).then(function (tok) {
-          if (!cur) return;
+          if (cur !== mine) { ssmTeardown(tok); return; }   // entretanto mudou de canal: não deixar a sessão aberta
           cur.sessionToken = tok;
           return engine === 'shaka' ? startShaka(pb) : startAvplay(pb);
+        }).then(null, function (e) {
+          // não arrancou: fecha já a sessão (senão ficava a contar para o limite até expirar)
+          if (cur === mine && mine.sessionToken) { ssmTeardown(mine.sessionToken); mine.sessionToken = null; }
+          throw e;
         });
       });
     },

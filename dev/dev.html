@@ -35,6 +35,7 @@
         </section>
 
         <section id="screen-player" class="screen">
+            <div id="player-center" class="hidden"><span data-k="rew"></span><span data-k="pp"></span><span data-k="fwd"></span></div>
             <div id="player-ui">
                 <div id="player-title"></div>
                 <div id="player-progress"><div id="player-progress-bar"></div></div>
@@ -52,6 +53,8 @@
     <script src="tizen-shim.js"></script>
     <!-- no PC o logótipo vem direto da app web (na TV vem no pacote, posto pelo Instalar.ps1) -->
     <script>window.NOSTV_LOGO_URL = 'https://nostv.pt/assets/assets/icons/logo.svg';</script>
+    <!-- sem Widevine no PC: não pedir sessões de vídeo à NOS (gastavam o limite da conta da TV) -->
+    <script>window.NOSTV_DEV_NO_PLAYBACK = true;</script>
     <!-- ícones do menu: os que o Instalar.ps1 gerou em build/ (o nostv.pt não deixa lê-los daqui por CORS) -->
     <script src="../build/js/menuicons.js"></script>
     <script src="../app/js/util.js"></script>

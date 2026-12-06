@@ -90,7 +90,8 @@ window.ViewChannels = (function () {
     var p = progOf(ch), m = (p && p.Metadata) || {};
     var logo = logoOf(ch), num = ch.Position || ch.number || '';
     var playing = state.playing && keyOf(state.playing) === keyOf(ch);
-    return '<div class="ch-row focusable' + (playing ? ' playing' : '') + '" data-key="' + esc(keyOf(ch)) + '">' +
+    // "nav-prefer": ao entrar na lista (vindo do menu ou da pesquisa) o foco vai para o canal a tocar
+    return '<div class="ch-row focusable' + (playing ? ' playing nav-prefer' : '') + '" data-key="' + esc(keyOf(ch)) + '">' +
       '<div class="ch-logo"><span class="ch-num">' + esc(num) + '</span>' +
         (logo ? '<img src="' + esc(Util.imgUrl(logo)) + '" alt="">' : '<b>' + esc(ch.Name || ch.name || '') + '</b>') + '</div>' +
       '<div class="ch-prog">' +
@@ -117,6 +118,16 @@ window.ViewChannels = (function () {
     if (curKey) {
       var again = box.querySelector('.ch-row[data-key="' + curKey + '"]');
       window.Nav.setFocus(again || box.querySelector('.ch-row') || state.area.querySelector('#ch-search'));
+    } else showPlaying(box);
+  }
+
+  // sem foco na lista: deixa o canal a tocar à vista (a lista não tem barra de deslocamento)
+  function showPlaying(box) {
+    var row = box.querySelector('.ch-row.playing');
+    if (!row) { box.scrollTop = 0; return; }
+    var top = row.offsetTop - box.offsetTop;
+    if (top < box.scrollTop || top + row.offsetHeight > box.scrollTop + box.clientHeight) {
+      box.scrollTop = Math.max(0, top - Math.round(box.clientHeight / 3));
     }
   }
 
@@ -196,7 +207,7 @@ window.ViewChannels = (function () {
             '<div class="ch-right">' +
               '<div class="ch-search-box"><span class="ch-search-icon">⌕</span>' +
                 '<input id="ch-search" class="focusable" type="text" placeholder="Canal ou programa" autocomplete="off"></div>' +
-              '<div class="ch-list"></div>' +
+              '<div class="ch-list nav-group"></div>' +
             '</div>' +
           '</div>';
 

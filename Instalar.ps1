@@ -63,21 +63,24 @@ try {
 
 # ícones do menu de topo (os da app web: assets/icons/menu-<id>.svg), postos em js\menuicons.js;
 # vêm a preto (a app web pinta-os): passam a "currentColor" para seguirem a cor do texto do menu
+# (também os do leitor: recuar/avançar 10 s, pausa e play, que aparecem no centro do ecrã)
 $icons = @{}
-foreach ($id in 'home', 'browse', 'channels', 'guide', 'store', 'search') {
+$ids = 'home', 'browse', 'channels', 'guide', 'store', 'search',
+       'player-rewind-10-seconds', 'player-forward-10-seconds', 'player-pause', 'player-play'
+foreach ($id in $ids) {
     try {
-        $file = if ($id -eq 'search') { 'search.svg' } else { "menu-$id.svg" }   # lupa do menu de topo
+        $file = if ($id -eq 'search' -or $id -like 'player-*') { "$id.svg" } else { "menu-$id.svg" }
         $svg = (Invoke-WebRequest "https://nostv.pt/assets/assets/icons/$file" -UseBasicParsing -TimeoutSec 15).Content
         if ($svg -is [byte[]]) { $svg = [Text.Encoding]::UTF8.GetString($svg) }
         # só SVG simples: sem scripts nem atributos de eventos
         if ($svg -match '^\s*<svg' -and $svg -notmatch '(?i)<script|\son\w+\s*=|javascript:') {
-            $icons[$id] = ($svg -replace 'fill="(black|#000000|#000)"', 'fill="currentColor"' -replace 'stroke="(black|#000000|#000)"', 'stroke="currentColor"' -replace '\s+', ' ').Trim()
+            $icons[$id] = ($svg -replace 'fill="(?i:black|#000000|#000|#F7F7F8|white|#FFFFFF|#FFF)"', 'fill="currentColor"' -replace 'stroke="(?i:black|#000000|#000|#F7F7F8|white|#FFFFFF|#FFF)"', 'stroke="currentColor"' -replace '\s+', ' ').Trim()
         }
     } catch {}
 }
 $json = ($icons.GetEnumerator() | ForEach-Object { '"' + $_.Key + '":' + (ConvertTo-Json $_.Value -Compress) }) -join ','
 Set-Content -Path (Join-Path $build 'js\menuicons.js') -Value "window.NOSTV_MENU_ICONS = {$json};" -Encoding UTF8
-Write-Host "  ícones do menu incluídos ($($icons.Count)/6)" -ForegroundColor DarkGray
+Write-Host "  ícones do menu e do leitor incluídos ($($icons.Count)/$($ids.Count))" -ForegroundColor DarkGray
 
 # registo remoto: a app envia o seu log para este PC (dev\logserver.py, porta 8793)
 $udp = New-Object Net.Sockets.Socket([Net.Sockets.AddressFamily]::InterNetwork, [Net.Sockets.SocketType]::Dgram, [Net.Sockets.ProtocolType]::Udp)

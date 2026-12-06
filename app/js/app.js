@@ -23,6 +23,41 @@ window.UI = {
       if (window.Player.isPlaying()) ui.className = 'faded'; else UI.showControls();
     }, 4000);
   },
+  // Ícones ao centro do leitor, como na app web (recuar 10 s | pausa/play | avançar 10 s).
+  // "which" (rew/fwd/pp) é a tecla premida: fica destacada por momentos. Escondem-se após 3 s;
+  // em pausa o ícone de play fica à vista até se retomar.
+  playerCenter: function (which) {
+    var box = document.getElementById('player-center');
+    if (!box) return;
+    var ic = window.NOSTV_MENU_ICONS || {};
+    var playing = window.Player.isPlaying();
+    var parts = {
+      rew: ic['player-rewind-10-seconds'] || '<b>−10</b>',
+      fwd: ic['player-forward-10-seconds'] || '<b>+10</b>',
+      pp: playing ? (ic['player-pause'] || '<b>❚❚</b>') : (ic['player-play'] || '<b>▶</b>')
+    };
+    Array.prototype.forEach.call(box.querySelectorAll('span'), function (s) {
+      var k = s.getAttribute('data-k');
+      s.innerHTML = parts[k];
+      s.className = k === 'pp' ? 'big' : '';
+      if (k === which) { void s.offsetWidth; s.className += ' hit'; }   // reinicia a animação
+    });
+    box.className = '';
+    clearTimeout(UI._centerTimer);
+    UI._centerTimer = setTimeout(function hide() {
+      if (!window.Player.isPlaying() && document.getElementById('screen-player').classList.contains('active')) {
+        // em pausa: deixa só o ícone de play ao centro
+        box.className = 'paused';
+        return;
+      }
+      box.className = 'hidden';
+    }, 3000);
+  },
+  hidePlayerCenter: function () {
+    clearTimeout(UI._centerTimer);
+    var box = document.getElementById('player-center');
+    if (box) box.className = 'hidden';
+  },
   playerTime: function (ms, dur) {
     var bar = document.getElementById('player-progress-bar');
     if (bar && dur) bar.style.width = (100 * ms / dur) + '%';
@@ -259,13 +294,16 @@ window.App = (function () {
           setTimeout(function () { window.Player.stop(); }, 0);
         }
       } else {
-        if (code === K.ENTER || code === K.PLAYPAUSE || code === K.PLAY || code === K.PAUSE) window.Player.togglePause();
+        if (code === K.ENTER || code === K.PLAYPAUSE || code === K.PLAY || code === K.PAUSE) {
+          window.Player.togglePause();
+          UI.playerCenter('pp');
+        }
         if (code === K.INFO || code === 73 /* I no PC */) App.showPlayerLog();
         if (code === K.UP) window.Player.cycleQuality(+1);
         if (code === K.DOWN) window.Player.cycleQuality(-1);
         // recuar/avançar 10 s (como os botões do leitor da app web); tecla mantida acumula
-        if (code === K.LEFT || code === K.REWIND) window.Player.seekBy(-10);
-        if (code === K.RIGHT || code === K.FF) window.Player.seekBy(+10);
+        if (code === K.LEFT || code === K.REWIND) { window.Player.seekBy(-10); UI.playerCenter('rew'); }
+        if (code === K.RIGHT || code === K.FF) { window.Player.seekBy(+10); UI.playerCenter('fwd'); }
         if (code === K.GREEN || code === 71 /* G no PC */) window.Player.goLive();
         UI.showControls();
       }
@@ -360,6 +398,7 @@ window.App = (function () {
     // volta do player para o ecrã principal, com o foco no item que estava selecionado
     backToMain: function () {
       document.getElementById('player-debug').style.display = 'none';
+      UI.hidePlayerCenter();
       UI.showScreen('screen-main');
       if (lastFocused && document.body.contains(lastFocused)) window.Nav.setFocus(lastFocused);
       else window.Nav.refresh();
