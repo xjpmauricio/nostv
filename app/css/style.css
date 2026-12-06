@@ -8,6 +8,9 @@ html, body { width: 1920px; height: 1080px; overflow: hidden;
 #av-player { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; z-index: 0; }
 #video { display: none; position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; z-index: 0; background: #000; }
 #app { position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 1; }
+/* com uma janela aberta no menu (sair, definições, filme do Videoclube…) o vídeo do player pequeno
+   de "Canais" (que fica por cima da app) passa para trás, para não tapar a janela */
+body.modal-open #video { z-index: 0 !important; }
 
 .screen { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: none; background: #0a0a0f; }
 .screen.active { display: block; }

@@ -346,6 +346,7 @@ window.Player = (function () {
       return p.attach(v, false).then(function () { check(); return startTime ? p.load(pb.Path, startTime) : p.load(pb.Path); });
     }).then(function () {
       check();
+      if (cur) cur.recording = !shakaPlayer.isLive();   // gravação / a pedido (só se sabe depois do manifesto)
       clearRestrictions();
       applyQuality();
       // diagnóstico do "resize": trocas de qualidade feitas pelo Shaka depois de arrancar
@@ -464,6 +465,8 @@ window.Player = (function () {
     },
 
     currentAsset: function () { return asset; },
+    // conteúdo aberto é uma gravação / a pedido (não é direto) — falso enquanto ainda carrega
+    isRecording: function () { return !!(cur && cur.recording); },
     isLive: function () { try { return !!shakaPlayer && shakaPlayer.isLive(); } catch (e) { return false; } },
 
     // salta para uma hora de emissão (ex. início do programa). Devolve 'ok', 'clipped' (antes do início

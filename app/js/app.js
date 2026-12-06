@@ -137,14 +137,58 @@ window.App = (function () {
 
   // ---------- confirmação de saída: Voltar no topo do menu pergunta antes de fechar a app ----------
   // o foco começa em "Sim" (Voltar + OK sai); Voltar outra vez ou "Não" ficam na app
-  function confirmExit() {
-    if (App._closeSide) return;
-    var back = window.Nav.current();
+  // sai do player para o menu
+  function leavePlayer() {
+    App.backToMain();
+    if (playerFromMini) {
+      // veio do player pequeno de "Canais": continua a tocar lá
+      playerFromMini = false;
+      window.ViewChannels.restoreMini();
+    } else {
+      // voltar ao menu primeiro; parar o player depois (o leitor pode demorar a largar)
+      setTimeout(function () { window.Player.stop(); }, 0);
+    }
+  }
+
+  // ---------- "Sair da gravação?": Voltar num conteúdo que não é direto (gravação, programa já
+  // emitido aberto pela Programação/Episódios, filme) pergunta antes de sair. "Sim" tem o foco;
+  // Voltar fecha a janela e o vídeo continua. playerConfirm = função que fecha a janela aberta.
+  var playerConfirm = null;
+  function askLeaveRecording() {
     var el = document.createElement('div');
     el.className = 'modal open exit-modal';
     el.innerHTML =
       '<div class="exit-panel">' +
-        '<h1>Sair da NOS TV?</h1>' +
+        '<h1>Sair da gravação?</h1>' +
+        '<div class="exit-btns">' +
+          '<button class="btn focusable" data-act="yes">Sim</button>' +
+          '<button class="btn focusable" data-act="no">Não</button>' +
+        '</div>' +
+      '</div>';
+    document.getElementById('screen-player').appendChild(el);
+    function close() {
+      if (el.parentNode) el.parentNode.removeChild(el);
+      playerConfirm = null;
+    }
+    playerConfirm = close;
+    el.querySelector('[data-act="no"]').addEventListener('click', close);
+    el.querySelector('[data-act="yes"]').addEventListener('click', function () {
+      close();
+      console.log('[player] saída da gravação confirmada');
+      leavePlayer();
+    });
+    window.Nav.setFocus(el.querySelector('[data-act="yes"]'));
+  }
+
+  function confirmExit() {
+    if (App._closeSide) return;
+    var back = window.Nav.current();
+    var inChannels = currentView === 'channels' && window.ViewChannels.isActive();
+    var el = document.createElement('div');
+    el.className = 'modal open exit-modal';
+    el.innerHTML =
+      '<div class="exit-panel">' +
+        '<h1>' + (inChannels ? 'Voltar à emissão em direto?' : 'Sair da NOS TV?') + '</h1>' +
         '<div class="exit-btns">' +
           '<button class="btn focusable" data-act="exit">Sim</button>' +
           '<button class="btn focusable" data-act="cancel">Não</button>' +
@@ -159,7 +203,17 @@ window.App = (function () {
     App._closeSide = close;
     el.querySelector('[data-act="cancel"]').addEventListener('click', close);
     el.querySelector('[data-act="exit"]').addEventListener('click', function () {
+      // em "Canais" o "Sim" não fecha a app: volta à emissão em direto do canal da página, em ecrã inteiro
+      if (inChannels) {
+        close();
+        console.log('[app] Canais: Sim -> direto em ecrã inteiro');
+        // ecrã inteiro e sempre no ponto do direto (mesmo que se tivesse recuado no leitor pequeno)
+        if (window.ViewChannels.fullscreenPlaying()) window.Player.goLive();
+        else startLastChannel(true);
+        return;
+      }
       console.log('[app] saída confirmada');
+      try { window.Player.stop(); } catch (x) {}   // fecha a sessão Nagra antes de sair
       try { tizen.application.getCurrentApplication().exit(); } catch (x) { close(); }
     });
     window.Nav.setFocus(el.querySelector('[data-act="exit"]'));
@@ -423,6 +477,19 @@ window.App = (function () {
     });
   }
 
+  // ◄ ▶ com o foco no menu de topo: passa ao item anterior/seguinte do próprio menu (pela ordem
+  // em que aparecem). Nas pontas não faz nada. Devolve false se o foco não está no menu.
+  function menuStep(dir) {
+    var cur = window.Nav.current();
+    var menu = document.getElementById('main-menu');
+    if (!cur || !menu || !menu.contains(cur)) return false;
+    var items = Array.prototype.filter.call(menu.querySelectorAll('.focusable'),
+      function (el) { return el.offsetParent !== null; });
+    var i = items.indexOf(cur);
+    if (i >= 0 && items[i + dir]) window.Nav.setFocus(items[i + dir]);
+    return true;
+  }
+
   // nome curto do elemento com foco (para o registo)
   function focusName(el) {
     if (!el) return 'nenhum';
@@ -447,17 +514,24 @@ window.App = (function () {
     if (document.getElementById('screen-player').classList.contains('active')) {
       // o menu do player trata das teclas (OK abre o menu, setas navegam, números mudam de canal);
       // Voltar só sai do player com o menu fechado
+      // janela "Sair da gravação?" aberta: ◀▶ escolhem, OK confirma, Voltar fecha e continua a ver
+      if (playerConfirm) {
+        if (code === K.LEFT) window.Nav.move('LEFT');
+        else if (code === K.RIGHT) window.Nav.move('RIGHT');
+        else if (code === K.ENTER) window.Nav.activate();
+        else if (code === K.BACK) playerConfirm();
+        e.preventDefault();
+        return;
+      }
       if (window.PlayerMenu.onKey(code)) { e.preventDefault(); return; }
       if (code === K.BACK || code === K.STOP || code === K.EXIT) {
-        App.backToMain();
-        if (playerFromMini) {
-          // veio do player pequeno de "Canais": continua a tocar lá
-          playerFromMini = false;
-          window.ViewChannels.restoreMini();
-        } else {
-          // voltar ao menu primeiro; parar o player depois (o leitor pode demorar a largar)
-          setTimeout(function () { window.Player.stop(); }, 0);
+        // gravação / programa já emitido (não é direto): pergunta antes de sair, para não perder o ponto
+        if (window.Player.isRecording() && !playerFromMini) {
+          askLeaveRecording();
+          e.preventDefault();
+          return;
         }
+        leavePlayer();
       }
       e.preventDefault();
       return;
@@ -485,6 +559,7 @@ window.App = (function () {
       case K.LEFT:
         // Canais e Guia: ◄ na lista de canais (ou na pesquisa) volta ao menu de cima, na secção atual
         // (na Guia, nos dias/programas ◄ continua a mudar de coluna)
+        if (menuStep(-1)) break;   // no menu de topo ◄ vai para o item anterior do menu
         var cur = window.Nav.current();
         if (cur && (cur.classList.contains('ch-row') || cur.id === 'ch-search' ||
                     cur.classList.contains('gd-ch') || cur.id === 'gd-search')) {
@@ -502,7 +577,11 @@ window.App = (function () {
         }
         break;
       case K.UP:    window.Nav.move('UP'); break;
-      case K.RIGHT: window.Nav.move('RIGHT'); break;
+      case K.RIGHT:
+        // no menu de topo ▶ vai sempre para o item seguinte do menu (nunca salta para a página,
+        // ex.: em Canais a lista à direita "roubava" o foco ao passar por Videoclube)
+        if (menuStep(1)) break;
+        window.Nav.move('RIGHT'); break;
       case K.DOWN:  window.Nav.move('DOWN'); break;
       case K.ENTER: window.Nav.activate(); break;
       case K.BACK:  // "Voltar" sai da subpasta; no topo fecha a app (como a mysamsung)
@@ -570,6 +649,7 @@ window.App = (function () {
 
     // volta do player para o ecrã principal, com o foco no item que estava selecionado
     backToMain: function () {
+      if (playerConfirm) playerConfirm();   // nunca deixar a janela "Sair da gravação?" pendurada
       document.getElementById('player-debug').style.display = 'none';
       UI.hidePlayerCenter();
       window.PlayerMenu.reset();
@@ -629,6 +709,13 @@ window.App = (function () {
 
     boot: function () {
       document.addEventListener('keydown', onKey);
+      // janela aberta no menu principal -> body.modal-open (o vídeo do player pequeno passa para trás)
+      var main = document.getElementById('screen-main');
+      if (main && window.MutationObserver) {
+        new MutationObserver(function () {
+          document.body.classList.toggle('modal-open', !!main.querySelector('.modal.open'));
+        }).observe(main, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+      }
       if (window.registerTVKeys) window.registerTVKeys();
       UI.splashStatus('A obter configuração…');
       window.Bootstrap.load()
