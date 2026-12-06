@@ -16,6 +16,10 @@ window.Player = (function () {
   var cur = null;   // { pb, sessionToken, licenses, engine }
   var dbg = [];
   var av = null, shakaPlayer = null;
+  var asset = null;   // assetId do que está a tocar (ex. "EPGC419")
+  var gen = 0;        // conta os arranques: um arranque substituído por outro (mudar de canal depressa) não é erro
+  var certCache = null;   // certificado Widevine (igual para todos os canais): descarregado uma vez
+  function superseded() { var s = new Error('substituído por outro canal'); s.superseded = true; return s; }
 
   function log(m) {
     dbg.push(new Date().toISOString().substr(11, 8) + ' ' + m);
@@ -23,6 +27,29 @@ window.Player = (function () {
     console.log('[player] ' + m);
   }
   function nagra() { return window.CONFIG.streaming.widevine.nagra; }
+  // indicador de carregamento no ecrã inteiro (no player pequeno de "Canais" não se vê: está no ecrã do player)
+  function loading(on) {
+    var el = document.getElementById('player-loading');
+    if (el) el.className = on || covered ? '' : 'hidden';
+  }
+
+  // Ao abrir um canal o ecrã fica tapado a preto (com o indicador) até a imagem estar a tocar há meio
+  // segundo: o Tizen por vezes mostra as primeiras imagens noutra escala e depois ajusta ("resize" visível).
+  // A capa fica por cima do vídeo (que é um plano por baixo da página) e por baixo do menu/indicador.
+  var covered = false, coverTimer = null, REVEAL_MS = 500, COVER_MAX = 15000;
+  function cover(on) {
+    clearTimeout(coverTimer);
+    covered = on;
+    var el = document.getElementById('player-cover');
+    if (el) el.className = on ? '' : 'hidden';
+    if (on) coverTimer = setTimeout(function () { cover(false); loading(false); }, COVER_MAX);   // nunca fica preso
+    loading(on);
+  }
+  function revealSoon() {
+    if (!covered) return;
+    clearTimeout(coverTimer);
+    coverTimer = setTimeout(function () { cover(false); }, REVEAL_MS);
+  }
   function video() { return document.getElementById('video'); }
 
   function toB64(buf) {
@@ -144,6 +171,17 @@ window.Player = (function () {
       .concat([{ id: 'auto', label: 'Automática' }]);
   }
 
+  // limites para o arranque, conforme a escolha guardada: altura fixa -> no máximo essa (só um teto: se o canal
+  // não tiver essa altura exata usa a mais alta abaixo, em vez de o Shaka falhar); máxima/auto -> sem limites
+  function startRestrictions() {
+    var pref = qualityPref(), h = parseInt(pref, 10);
+    return isFinite(h) ? { maxHeight: h } : {};
+  }
+  // depois de arrancar, os limites deixam de ser precisos (o seletor de qualidade troca à vontade)
+  function clearRestrictions() {
+    try { shakaPlayer.configure({ restrictions: { minHeight: 0, maxHeight: Infinity } }); } catch (e) {}
+  }
+
   function applyQuality() {
     if (!shakaPlayer) return;
     var pref = qualityPref(), opts = qualityOptions();
@@ -152,7 +190,12 @@ window.Player = (function () {
     } else {
       var o = opts.filter(function (x) { return x.id === pref; })[0] || opts[0];
       shakaPlayer.configure({ abr: { enabled: false } });
-      if (o && o.track) shakaPlayer.selectVariantTrack(o.track, true);
+      // só troca se ainda não estiver nessa qualidade: trocar limpa o buffer e a imagem recomeça
+      // (era o "resize" visível logo a seguir a mudar de canal)
+      if (o && o.track && !o.track.active) {
+        log('trocar para ' + o.track.height + 'p (estava em ' + currentHeight() + ')');
+        shakaPlayer.selectVariantTrack(o.track, true);
+      }
     }
     log('qualidade: ' + pref + ' (' + opts.map(function (o) { return o.label; }).join(', ') + ')');
     showQuality();
@@ -163,21 +206,22 @@ window.Player = (function () {
     return a ? a.height + 'p' : '?';
   }
 
-  function showQuality() {
-    var el = document.getElementById('player-quality');
-    if (!el || !shakaPlayer) return;
-    var pref = qualityPref();
-    var name = pref === 'auto' ? 'Automática (' + currentHeight() + ')'
-             : pref === 'max' ? currentHeight() + ' (máxima)' : currentHeight();
-    el.textContent = 'Qualidade: ' + name + '   ▲▼ mudar';
-    var h = document.getElementById('player-hint');
-    if (h) h.textContent = '◀ ▶ 10 s    OK pausa' + (shakaPlayer.isLive() ? '    verde: direto' : '');
-  }
+  // o menu do player mostra a qualidade no botão
+  function showQuality() { if (window.PlayerMenu) window.PlayerMenu.qualityChanged(); }
 
   // ---------------- timeline (recuar/avançar) ----------------
   // O direto da NOS guarda 2 h (timeShiftBufferDepth=PT7200S): seekRange() = [início da janela, direto].
   var LIVE_MARGIN = 12;     // s: até aqui do fim da janela conta como "Direto"
   var tlTimer = null, seekTarget = null, seekTimer = null;
+
+  // hora de emissão (ms) = offset + currentTime*1000 — constante enquanto o manifesto é o mesmo
+  function wallOffset() {
+    try {
+      if (!shakaPlayer || !shakaPlayer.isLive()) return null;
+      var d = shakaPlayer.getPlayheadTimeAsDate();
+      return d ? d.getTime() - video().currentTime * 1000 : null;
+    } catch (e) { return null; }
+  }
 
   function timeline() {
     if (!shakaPlayer) return null;
@@ -185,15 +229,14 @@ window.Player = (function () {
     if (!isFinite(r.end) || r.end <= r.start) return null;
     var pos = seekTarget !== null ? seekTarget : v.currentTime;
     var behind = Math.max(0, r.end - pos);
-    var at = null;   // hora de emissão do ponto atual (só em direto)
-    try {
-      if (shakaPlayer.isLive()) {
-        at = seekTarget !== null ? new Date(Date.now() - behind * 1000 - LIVE_MARGIN * 1000)
-                                 : shakaPlayer.getPlayheadTimeAsDate();
-      }
-    } catch (e) {}
+    // horas de emissão (só em direto): do ponto atual, do direto e do início da janela de recuo
+    var off = wallOffset();
+    var at = off !== null ? new Date(off + pos * 1000) : null;
     return { start: r.start, end: r.end, pos: pos, behind: behind, live: shakaPlayer.isLive(),
-             atLive: behind <= LIVE_MARGIN, at: at, paused: v.paused, seeking: seekTarget !== null };
+             atLive: behind <= LIVE_MARGIN, at: at,
+             liveAt: off !== null ? new Date(off + r.end * 1000) : null,
+             startAt: off !== null ? new Date(off + r.start * 1000) : null,
+             paused: v.paused, seeking: seekTarget !== null };
   }
   function updateTimeline() { var t = timeline(); if (t) UI.playerTimeline(t); }
 
@@ -208,7 +251,8 @@ window.Player = (function () {
     seekTimer = setTimeout(function () {
       var to = seekTarget; seekTarget = null;
       if (!shakaPlayer) return;
-      log('saltar para ' + Math.round(shakaPlayer.seekRange().end - to) + ' s antes do direto');
+      log(shakaPlayer.isLive() ? 'saltar para ' + Math.round(shakaPlayer.seekRange().end - to) + ' s antes do direto'
+                               : 'saltar para ' + Math.floor(to / 60) + ' min ' + Math.round(to % 60) + ' s do conteúdo');
       v.currentTime = to;
       if (v.paused) v.play();
       updateTimeline();
@@ -220,11 +264,16 @@ window.Player = (function () {
     return !!(window.shaka && shaka.Player && shaka.Player.isBrowserSupported());
   }
 
-  function startShaka(pb) {
+  // my: n.º do arranque; se entretanto se pedir outro canal, este pára em cada passo (sem tocar no leitor novo)
+  function startShaka(pb, my, startTime) {
     var v = video();
     v.style.display = 'block';
     if (!v._dbg) {   // eventos do <video> no registo (diagnóstico)
       v._dbg = true;
+      // a imagem chegou: tira o indicador de carregamento
+      v.addEventListener('playing', function () { if (covered) revealSoon(); else loading(false); });
+      // diagnóstico do "resize": cada mudança de resolução da imagem
+      v.addEventListener('resize', function () { log('imagem: ' + v.videoWidth + 'x' + v.videoHeight); });
       ['loadstart', 'loadedmetadata', 'canplay', 'playing', 'waiting', 'stalled', 'emptied', 'encrypted'].forEach(function (n) {
         v.addEventListener(n, function () { log('video: ' + n); });
       });
@@ -237,17 +286,25 @@ window.Player = (function () {
     // polyfills do Shaka (inclui correções para Tizen) — uma vez
     if (!window._shakaPoly) { shaka.polyfill.installAll(); window._shakaPoly = true; }
     // sem MediaSource antecipado: só é criado no load (o Tizen 4 recusa um MediaSource vazio)
-    shakaPlayer = new shaka.Player();
+    var p = shakaPlayer = new shaka.Player();
     var c = cur;
+    function alive() { return my === gen && shakaPlayer === p; }
+    function check() { if (!alive()) throw superseded(); }
 
-    shakaPlayer.addEventListener('error', function (ev) {
+    p.addEventListener('error', function (ev) {
       var e = ev.detail || {};
+      if (!alive()) return;   // leitor de um canal já abandonado: não é erro para mostrar
       log('erro shaka ' + e.code + ' (cat ' + e.category + ') ' + JSON.stringify(e.data || []).substr(0, 200));
+      cover(false);
       UI.toast('Erro de reprodução (' + e.code + ')');
     });
-    shakaPlayer.addEventListener('buffering', function (ev) { log(ev.buffering ? 'buffering…' : 'buffering ok'); });
+    p.addEventListener('buffering', function (ev) {
+      if (!alive()) return;
+      log(ev.buffering ? 'buffering…' : 'buffering ok');
+      loading(ev.buffering);   // também ao recuar/avançar, enquanto chegam os segmentos
+    });
 
-    var net = shakaPlayer.getNetworkingEngine();
+    var net = p.getNetworkingEngine();
     var LIC = shaka.net.NetworkingEngine.RequestType.LICENSE;
     net.registerRequestFilter(function (type, req) {
       if (type !== LIC || !cur) return;
@@ -265,27 +322,35 @@ window.Player = (function () {
       log('licença ok (' + resp.data.length + ' bytes)');
     });
 
-    // o certificado de serviço é opcional (sem ele, o Widevine pede-o pelo canal da licença)
-    return fetch(nagra().certUrl).then(function (r) {
+    // o certificado de serviço é opcional (sem ele, o Widevine pede-o pelo canal da licença); fica em memória
+    var gotCert = certCache ? Promise.resolve(certCache) : fetch(nagra().certUrl).then(function (r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.arrayBuffer();
-    }).then(function (cert) { log('certificado ok (' + cert.byteLength + ' bytes)'); return new Uint8Array(cert); },
-            function (e) { log('certificado falhou (' + e.message + ') — sigo sem ele'); return null; })
-    .then(function (cert) {
+    }).then(function (cert) { log('certificado ok (' + cert.byteLength + ' bytes)'); return (certCache = new Uint8Array(cert)); },
+            function (e) { log('certificado falhou (' + e.message + ') — sigo sem ele'); return null; });
+    return gotCert.then(function (cert) {
+      check();
       var adv = {};
       if (cert) adv['com.widevine.alpha'] = { serverCertificate: cert };
-      shakaPlayer.configure({
+      p.configure({
         drm: { servers: { 'com.widevine.alpha': nagra().licenseServerUrl }, advanced: adv },
         preferredAudioLanguage: 'pt',
         // arrancar já na qualidade alta (por omissão o Shaka começa a estimar a rede por baixo)
-        abr: { enabled: qualityPref() === 'auto', defaultBandwidthEstimate: 20000000 }
+        abr: { enabled: qualityPref() === 'auto', defaultBandwidthEstimate: 20000000 },
+        // qualidade fixa (máxima ou uma altura): escolhida antes de abrir o stream, para a 1.ª imagem
+        // já vir nessa resolução em vez de se trocar depois (com salto visível)
+        restrictions: startRestrictions()
       });
       log('a abrir manifesto (shaka ' + shaka.Player.version + ')');
-      return shakaPlayer.attach(v, false).then(function () { return shakaPlayer.load(pb.Path); });
+      if (startTime) log('começar em ' + Math.round(startTime) + ' s');
+      return p.attach(v, false).then(function () { check(); return startTime ? p.load(pb.Path, startTime) : p.load(pb.Path); });
     }).then(function () {
+      check();
+      clearRestrictions();
       applyQuality();
-      shakaPlayer.addEventListener('adaptation', function () { showQuality(); });
-      shakaPlayer.addEventListener('variantchanged', function () { showQuality(); });
+      // diagnóstico do "resize": trocas de qualidade feitas pelo Shaka depois de arrancar
+      shakaPlayer.addEventListener('adaptation', function () { log('qualidade mudou (adaptação): ' + currentHeight()); showQuality(); });
+      shakaPlayer.addEventListener('variantchanged', function () { log('qualidade mudou: ' + currentHeight()); showQuality(); });
       log('a reproduzir');
       var r = shakaPlayer.seekRange();
       log('timeline: ' + Math.round(r.end - r.start) + ' s (' + (shakaPlayer.isLive() ? 'direto' : 'a pedido') + ')');
@@ -307,11 +372,11 @@ window.Player = (function () {
     av.open(pb.Path);
     av.setDisplayRect(0, 0, 1920, 1080);
     av.setListener({
-      onbufferingstart: function () { log('buffering…'); },
-      onbufferingcomplete: function () { log('buffering ok'); },
+      onbufferingstart: function () { log('buffering…'); loading(true); },
+      onbufferingcomplete: function () { log('buffering ok'); if (covered) revealSoon(); else loading(false); },
       onstreamcompleted: function () { log('fim do stream'); Player.stop(); },
       oncurrentplaytime: function (ms) { UI.playerTime(ms, av.getDuration()); },
-      onerror: function (err) { log('erro AVPlay: ' + err); UI.toast('Erro de reprodução: ' + err); },
+      onerror: function (err) { log('erro AVPlay: ' + err); cover(false); UI.toast('Erro de reprodução: ' + err); },
       onevent: function (t, d) { log('evento ' + t + ' ' + (d || '')); },
       ondrmevent: function (type, data) {
         log('drm evento: ' + (data && data.name) + ' (' + type + ')');
@@ -341,7 +406,8 @@ window.Player = (function () {
     log: function () { return dbg.slice(); },
 
     // assetId de um canal, ex. "EPGC419"
-    playAsset: function (assetId) {
+    // startTime (opcional): segundos onde começar um conteúdo a pedido (ex. gravação: saltar a margem inicial)
+    playAsset: function (assetId, startTime) {
       Player.stop();
       dbg = [];
       // página de desenvolvimento no PC: sem Widevine o vídeo nunca toca, e cada tentativa
@@ -350,33 +416,69 @@ window.Player = (function () {
         log('asset ' + assetId + ': reprodução desligada no PC (dev)');
         return Promise.reject(new Error('reprodução desligada na página de desenvolvimento'));
       }
+      asset = assetId;
+      var my = ++gen;
       var engine = shakaAvailable() ? 'shaka' : 'avplay';
       log('asset ' + assetId + ' (motor ' + engine + ')');
+      cover(true);   // ecrã preto + indicador até a imagem estar a tocar (e já ajustada)
       return window.Api.playbackPath(assetId).then(function (pb) {
+        if (my !== gen) throw superseded();   // já se pediu outro canal: nem abre sessão
         log('path ok (SessionControl ' + pb.SessionControl + ')');
         cur = { pb: pb, sessionToken: null, licenses: 0, engine: engine };
         var mine = cur;
         return ssmSetup(pb).then(function (tok) {
-          if (cur !== mine) { ssmTeardown(tok); return; }   // entretanto mudou de canal: não deixar a sessão aberta
+          // entretanto mudou de canal: fecha logo esta sessão (senão contam para o limite da conta: erro 1007)
+          if (my !== gen || cur !== mine) { ssmTeardown(tok); throw superseded(); }
           cur.sessionToken = tok;
-          return engine === 'shaka' ? startShaka(pb) : startAvplay(pb);
+          return engine === 'shaka' ? startShaka(pb, my, startTime) : startAvplay(pb);
         }).then(null, function (e) {
           // não arrancou: fecha já a sessão (senão ficava a contar para o limite até expirar)
           if (cur === mine && mine.sessionToken) { ssmTeardown(mine.sessionToken); mine.sessionToken = null; }
           throw e;
         });
+      }).then(null, function (e) {
+        // entretanto pediu-se outro canal: o "erro" é só o arranque antigo a ser interrompido
+        // (ex.: "play() request was interrupted by a call to pause()") — não mostrar nada
+        if (my !== gen || (e && e.superseded)) {
+          log('arranque de ' + assetId + ' substituído' + (e && e.superseded ? '' : ' (' + ((e && e.message) || e) + ')'));
+          throw superseded();
+        }
+        cover(false);   // falhou: sem capa nem indicador para sempre
+        throw e;
       });
     },
 
-    // ▲ = melhor, ▼ = pior; a última opção é "Automática". A escolha fica guardada.
-    cycleQuality: function (dir) {
+    // ---- qualidade (menu do player) ----
+    // opções [{ id, label }]: máxima, outras alturas, "Automática"
+    qualities: function () { return qualityOptions().map(function (o) { return { id: o.id, label: o.label }; }); },
+    quality: function () { return qualityPref(); },
+    // texto curto para o botão (ex. "1080p", "Auto")
+    qualityLabel: function () {
+      if (!shakaPlayer) return '';
+      return qualityPref() === 'auto' ? 'Auto' : currentHeight();
+    },
+    setQuality: function (id) {
       if (!shakaPlayer) return;
-      var opts = qualityOptions(), pref = qualityPref(), i = 0;
-      for (var k = 0; k < opts.length; k++) if (opts[k].id === pref) i = k;
-      i = Math.max(0, Math.min(opts.length - 1, i + (dir > 0 ? -1 : 1)));
-      try { localStorage.setItem(QKEY, opts[i].id); } catch (e) {}
+      try { localStorage.setItem(QKEY, id); } catch (e) {}
       applyQuality();
-      UI.toast('Qualidade: ' + opts[i].label);
+    },
+
+    currentAsset: function () { return asset; },
+    isLive: function () { try { return !!shakaPlayer && shakaPlayer.isLive(); } catch (e) { return false; } },
+
+    // salta para uma hora de emissão (ex. início do programa). Devolve 'ok', 'clipped' (antes do início
+    // da janela de recuo: vai para o ponto mais antigo) ou false (sem horas de emissão: a pedido vai ao início)
+    seekToDate: function (d) {
+      if (!shakaPlayer) return false;
+      var v = video(), r = shakaPlayer.seekRange(), off = wallOffset();
+      clearTimeout(seekTimer); seekTarget = null;
+      var to = off !== null ? (d.getTime() - off) / 1000 : r.start;
+      var clipped = to < r.start + 2;
+      v.currentTime = Math.max(r.start + 2, Math.min(r.end, to));
+      if (v.paused) v.play();
+      log('saltar para ' + (off !== null ? new Date(off + v.currentTime * 1000).toISOString().substr(11, 8) : 'o início'));
+      updateTimeline();
+      return off === null ? false : (clipped ? 'clipped' : 'ok');
     },
 
     // ◀ ▶: recuar/avançar (segundos); no AVPlay, salto relativo do próprio leitor
@@ -430,7 +532,8 @@ window.Player = (function () {
 
     // nunca bloqueia o regresso ao menu: cada passo isolado
     stop: function () {
-      var c = cur; cur = null;
+      var c = cur; cur = null; asset = null; gen++;
+      cover(false);
       clearInterval(tlTimer); tlTimer = null;
       clearTimeout(seekTimer); seekTarget = null;
       if (shakaPlayer) {

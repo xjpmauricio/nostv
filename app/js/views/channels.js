@@ -113,6 +113,9 @@ window.ViewChannels = (function () {
     Array.prototype.forEach.call(box.querySelectorAll('.ch-row'), function (row) {
       // ▲▼ só percorrem a lista; OK põe o canal no player (e OK no canal que já está a tocar: ecrã inteiro)
       row.addEventListener('click', function () { choose(state.byKey[row.getAttribute('data-key')]); });
+      // o canal com foco fica sempre ao centro da lista (▲▼ deslizam a lista à volta do centro);
+      // chamado pelo Nav depois do scrollIntoView, por isso prevalece sobre ele (que o punha no fundo)
+      row._onNavFocus = function () { centerRow(box, row); };
     });
     // mantém o foco no mesmo canal depois de redesenhar a lista
     if (curKey) {
@@ -121,14 +124,17 @@ window.ViewChannels = (function () {
     } else showPlaying(box);
   }
 
-  // sem foco na lista: deixa o canal a tocar à vista (a lista não tem barra de deslocamento)
+  // põe uma linha ao centro da lista (a lista não tem barra de deslocamento)
+  function centerRow(box, row) {
+    var top = row.offsetTop - box.offsetTop;   // posição dentro da lista (sem depender do zoom do ecrã)
+    box.scrollTop = Math.max(0, Math.round(top - (box.clientHeight - row.offsetHeight) / 2));
+  }
+
+  // sem foco na lista: deixa o canal a tocar à vista, ao centro
   function showPlaying(box) {
     var row = box.querySelector('.ch-row.playing');
     if (!row) { box.scrollTop = 0; return; }
-    var top = row.offsetTop - box.offsetTop;
-    if (top < box.scrollTop || top + row.offsetHeight > box.scrollTop + box.clientHeight) {
-      box.scrollTop = Math.max(0, top - Math.round(box.clientHeight / 3));
-    }
+    centerRow(box, row);
   }
 
   // ---------------- player pequeno ----------------
@@ -163,7 +169,7 @@ window.ViewChannels = (function () {
     window.Player.playAsset(assetOf(ch)).then(function () {
       if (state === s && s.playing === ch) miniMessage('');
     }, function (e) {
-      if (state !== s || s.playing !== ch) return;
+      if ((e && e.superseded) || state !== s || s.playing !== ch) return;
       var msg = (e && e.message) || ('erro do leitor ' + (e && e.code));
       console.warn('[player] falhou: ' + msg);
       miniMessage('Não foi possível tocar: ' + msg, true);
@@ -226,7 +232,10 @@ window.ViewChannels = (function () {
         var last = null; try { last = localStorage.getItem(LAST); } catch (e) {}
         var start = state.byKey[last] || list[0];
         play(start);
-        window.Nav.ensure();   // o foco fica no menu ao entrar; ▼/▶ descem para a página
+        // ao entrar, o foco vai para o canal que está a tocar (ao centro da lista)
+        var row = container.querySelector('.ch-row.playing');
+        if (row && container.offsetParent !== null) window.Nav.setFocus(row);
+        else window.Nav.ensure();
       }).catch(function (e) { App.showError(container, e); });
     },
 
@@ -244,6 +253,24 @@ window.ViewChannels = (function () {
       if (!state) return;
       window.Player.setViewport(MINI);
       renderInfo();
+      var box = state.area.querySelector('.ch-list');
+      var row = box && box.querySelector('.ch-row.playing');
+      if (row) centerRow(box, row);
+    },
+
+    // o ecrã inteiro mudou de canal: este passa a ser o canal da página (o vídeo já é o dele)
+    syncPlaying: function (ch) {
+      if (!state) return;
+      state.playing = state.byKey[keyOf(ch)] || ch;
+      try { localStorage.setItem(LAST, keyOf(ch)); } catch (e) {}
+      renderList(); renderInfo();
+    },
+
+    // ícone "emissão" do menu de topo: o canal do player pequeno em ecrã inteiro (false se nada a tocar)
+    fullscreenPlaying: function () {
+      if (!state || !state.playing || !window.Player.isActive()) return false;
+      fullscreen();
+      return true;
     },
 
     isActive: function () { return !!state; }

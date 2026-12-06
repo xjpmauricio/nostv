@@ -55,7 +55,11 @@ html, body { width: 1920px; height: 1080px; overflow: hidden;
 
 /* painel "Definições" (avatar), à direita */
 .side-modal .side-panel { position: absolute; top: 0; right: 0; bottom: 0; width: 720px; background: #15151f; padding: 50px 60px; }
-.side-panel h1 { font-size: 46px; margin-bottom: 40px; }
+.exit-modal .exit-panel { position: absolute; left: 50%; top: 50%; width: 760px; margin: -170px 0 0 -380px;
+  background: #15151f; border-radius: 24px; padding: 56px 60px; text-align: center; }
+.exit-panel h1 { font-size: 46px; margin-bottom: 44px; }
+.exit-btns .btn { margin: 0 14px; font-size: 30px; padding: 16px 0; width: 260px; }
+.side-panel h1 {font-size: 46px; margin-bottom: 40px; }
 .side-profile { text-align: center; margin-bottom: 40px; }
 .side-profile img, .side-noimg { width: 150px; height: 150px; border-radius: 75px; display: block; margin: 0 auto 14px; object-fit: cover; }
 .side-noimg { background: #2a2a36; font-size: 70px; line-height: 150px; }
@@ -232,6 +236,13 @@ html, body { width: 1920px; height: 1080px; overflow: hidden;
 .pin-keys { margin-bottom: 40px; white-space: nowrap; }
 .pin-key { width: 84px; height: 84px; margin: 0 5px; padding: 0; border-radius: 42px; border: 0; background: #2a2a36; color: #fff; font-size: 34px; }
 .pin-key.wide { width: 120px; }
+/* PIN do perfil no painel das definições (720px): teclado em 3 colunas */
+.side-pin { padding: 20px 0 0; }
+.side-pin h2 { font-size: 40px; }
+.side-pin .pin-what { margin-bottom: 36px; }
+.side-pin .pin-keys { white-space: normal; width: 300px; margin: 0 auto 30px; }
+.side-pin .pin-key { margin: 0 4px 10px; }
+.side-pin .pin-key.wide { width: 176px; }
 .pin-key.focusable.focused { outline: none; background: #8bc53f; color: #0a0a0f; }
 
 /* Detalhe */
@@ -276,10 +287,116 @@ html, body { width: 1920px; height: 1080px; overflow: hidden;
 
 /* Player UI */
 #screen-player { background: transparent; }
-#player-ui { position: absolute; left: 0; right: 0; bottom: 0; padding: 50px 60px;
-  background: -webkit-linear-gradient(top, rgba(0,0,0,0), rgba(0,0,0,.9));
-  background: linear-gradient(rgba(0,0,0,0), rgba(0,0,0,.9)); }
-#player-ui.faded { opacity: 0; }
+/* menu do player (OK): faixa escura em baixo, como na app NOS */
+#player-ui { position: absolute; left: 0; right: 0; bottom: 0; padding: 60px 110px 64px;
+  background: -webkit-linear-gradient(top, rgba(10,10,16,0), rgba(10,10,16,.88) 28%, rgba(10,10,16,.94));
+  background: linear-gradient(rgba(10,10,16,0), rgba(10,10,16,.88) 28%, rgba(10,10,16,.94));
+  -webkit-transition: opacity .25s; transition: opacity .25s; }
+#player-ui.hidden { opacity: 0; visibility: hidden; }
+#pm-panel { display: none; }
+#player-ui.panel #pm-main { display: none; }
+#player-ui.panel #pm-panel { display: block; }
+.pm-row { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center;
+  -webkit-justify-content: space-between; justify-content: space-between; }
+#pm-title { font-size: 34px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 1250px; }
+#pm-title b { vertical-align: middle; }
+.pm-state { display: inline-block; vertical-align: middle; width: 34px; height: 34px; margin-right: 18px; font-size: 26px; line-height: 34px; }
+.pm-state svg { width: 34px; height: 34px; display: block; }
+.pm-ep { margin-left: 18px; font-weight: normal; color: #d6d6de; vertical-align: middle; }
+.pm-btns { position: relative; white-space: nowrap; }
+.pm-btn { display: inline-block; vertical-align: middle; height: 60px; min-width: 150px; padding: 0 26px; margin-left: 26px;
+  border-radius: 30px; background: rgba(78,76,98,.9); color: #f7f7f8; text-align: center; line-height: 60px;
+  font-size: 26px; box-sizing: border-box; -webkit-transition: background .15s; transition: background .15s; }
+.pm-bottom .pm-btn { margin: 0 20px 0 0; min-width: 240px; font-size: 28px; font-weight: bold; }
+.pm-btn.pm-focus { background: #fff; color: #15151f; }
+.pm-bottom .pm-btn.pm-live { min-width: 150px; }
+.pm-btn.pm-live .pm-ic { color: #ff4d5e; }
+.pm-btn.pm-dim { opacity: .55; }
+.pm-btn.pm-dim .pm-ic { color: inherit; }
+.pm-ic { display: inline-block; vertical-align: middle; width: 34px; height: 34px; }
+.pm-ic svg { display: block; width: 34px; height: 34px; }
+#pm-quality-label { display: inline-block; vertical-align: middle; margin-left: 10px; font-weight: bold; }
+#pm-quality-label:empty { display: none; }
+/* lista de qualidade, por cima dos botões */
+#pm-quality-pop { position: absolute; right: 0; bottom: 78px; min-width: 330px; padding: 12px 0; border-radius: 16px;
+  background: rgba(30,30,42,.97); box-shadow: 0 8px 30px rgba(0,0,0,.5); font-size: 28px; text-align: left; }
+#pm-quality-pop.hidden { display: none; }
+.pm-q-head { padding: 6px 28px 12px; font-size: 22px; color: #9aa; }
+.pm-q { padding: 12px 28px 12px 64px; position: relative; }
+.pm-q.sel:before { content: '✓'; position: absolute; left: 26px; color: #8bc53f; }
+.pm-q.focused { background: #fff; color: #15151f; }
+.pm-q.focused.sel:before { color: #15151f; }
+/* timeline: barra do programa (verde até ao ponto atual; mais clara até ao direto) */
+#pm-timeline { padding: 30px 0 34px; }
+#player-progress { position: relative; height: 6px; background: rgba(255,255,255,.28); border-radius: 3px; }
+#pm-avail { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgba(255,255,255,.45); border-radius: 3px; }
+#player-progress-bar { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #8fe11f; border-radius: 3px; }
+#pm-knob { display: none; position: absolute; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px;
+  border-radius: 50%; background: #fff; box-shadow: 0 0 0 4px rgba(0,0,0,.25); }
+/* mais grossa com foco, mas a crescer para fora (margens negativas): nada à volta muda de posição */
+#pm-timeline.pm-focus #player-progress { height: 10px; margin: -2px 0; border-radius: 5px; }
+#pm-timeline.pm-focus #pm-knob { display: block; }
+#player-time { font-size: 30px; white-space: nowrap; }
+#player-time .live-badge, #player-time .behind { font-size: 22px; margin-right: 22px; vertical-align: middle; }
+/* faixas Programação / Episódios */
+#pm-panel-head { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center;
+  -webkit-justify-content: space-between; justify-content: space-between; height: 64px; margin-bottom: 22px; }
+.pm-panel-title { font-size: 34px; font-weight: bold; }
+.pm-panel-ch img { height: 56px; vertical-align: middle; }
+.pm-panel-num { font-size: 32px; font-weight: bold; margin-right: 22px; vertical-align: middle; }
+.pm-panel-hint { font-size: 24px; color: #cfd0d8; white-space: pre; }
+#pm-strip-box { overflow: hidden; margin: 0 -110px; padding: 0 110px; }
+#pm-strip { white-space: nowrap; height: 330px; -webkit-transition: -webkit-transform .2s; transition: transform .2s; }
+.pm-loading { font-size: 28px; color: #9aa; padding: 40px 0; }
+.pm-card { display: inline-block; vertical-align: top; width: 340px; margin-right: 30px; white-space: normal; opacity: .8; }
+.pm-card.focused { opacity: 1; }
+.pm-card-img { position: relative; height: 191px; border-radius: 10px; overflow: hidden; background: #2a2a36;
+  box-shadow: inset 0 0 0 4px transparent; }
+.pm-card-pic { width: 100%; height: 100%; display: block; }
+.pm-card.focused .pm-card-img:after { content: ''; position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+  border: 5px solid #8bc53f; border-radius: 10px; }
+.pm-card-now { position: absolute; top: 10px; right: 10px; background: #1f53d6; color: #fff; font-weight: bold;
+  font-size: 22px; padding: 2px 12px; border-radius: 4px; }
+.pm-card-play { position: absolute; left: 12px; bottom: 14px; width: 30px; height: 30px; font-size: 22px; color: #fff; }
+.pm-card-play svg { width: 30px; height: 30px; display: block; }
+.pm-card-ch { position: absolute; top: 10px; left: 10px; background: rgba(10,10,16,.82); border-radius: 6px;
+  padding: 4px 10px; font-size: 22px; font-weight: bold; color: #fff; }
+.pm-card-ch img { height: 30px; vertical-align: middle; margin-left: 8px; }
+.pm-card-ch span { vertical-align: middle; }
+.pm-card-bar { position: absolute; left: 16px; right: 16px; bottom: 14px; height: 5px; background: rgba(255,255,255,.35); border-radius: 3px; }
+.pm-card-bar i { display: block; height: 5px; background: #fff; border-radius: 3px; }
+.pm-card-text { margin-top: 14px; font-size: 25px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pm-card-text span { margin-left: 12px; color: #d6d6de; }
+.pm-card-when { margin-top: 6px; font-size: 22px; color: #e8e8ee; visibility: hidden; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pm-card.focused .pm-card-when { visibility: visible; }
+/* capa preta enquanto o canal abre (por cima do vídeo, por baixo do menu e do indicador) */
+#player-cover { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; background: #000; }
+#player-cover.hidden { display: none; }
+/* a carregar a emissão: anel a rodar ao centro */
+#player-loading { position: absolute; left: 50%; top: 50%; width: 240px; margin: -80px 0 0 -120px; text-align: center; z-index: 4; }
+#player-loading.hidden { display: none; }
+.pl-spin { display: block; width: 96px; height: 96px; margin: 0 auto; border-radius: 50%; box-sizing: border-box;
+  border: 8px solid rgba(255,255,255,.18); border-top-color: #8bc53f;
+  -webkit-animation: pl-rot .9s linear infinite; animation: pl-rot .9s linear infinite; }
+.pl-text { display: block; margin-top: 22px; font-size: 26px; color: #cfd0d8; }
+@-webkit-keyframes pl-rot { from { -webkit-transform: rotate(0deg); } to { -webkit-transform: rotate(360deg); } }
+@keyframes pl-rot { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+/* número do canal a ser escrito */
+/* na vertical, alinhado à direita: número, logótipo, nome do canal */
+#pm-number { position: absolute; top: 60px; right: 80px; min-width: 200px; max-width: 520px; padding: 22px 34px; text-align: right;
+  display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column;
+  -webkit-align-items: flex-end; align-items: flex-end;
+  background: rgba(10,10,16,.85); border-radius: 16px; z-index: 5; }
+#pm-number.hidden { display: none; }
+#pm-number b { display: block; font-size: 84px; line-height: 1; color: #fff; letter-spacing: 4px; margin-bottom: 14px; }
+/* caixa fixa para o logótipo: a imagem cabe lá dentro (proporção mantida), seja qual for o tamanho */
+#pm-number .pm-num-logo { -webkit-flex: none; flex: none; width: 200px; height: 100px; margin-bottom: 12px;
+  display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center;
+  -webkit-justify-content: flex-end; justify-content: flex-end; }
+/* só limites máximos (nunca largura e altura fixas ao mesmo tempo): a proporção do logótipo mantém-se */
+#pm-number .pm-num-logo img { display: block; width: auto; height: auto; max-width: 200px; max-height: 100px; object-fit: contain; }
+#pm-number small { display: block; max-width: 100%; font-size: 28px; color: #e8e8ee;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* ícones ao centro (recuar 10 s | pausa/play | avançar 10 s), como no leitor da app web */
 #player-center { position: absolute; left: 0; right: 0; top: 50%; margin-top: -70px; height: 140px; text-align: center;
   color: #f7f7f8; -webkit-transition: opacity .4s; transition: opacity .4s; }
@@ -299,13 +416,6 @@ html, body { width: 1920px; height: 1080px; overflow: hidden;
 @keyframes pc-hit { 0% { background: #8bc53f; color: #0a0a0f; transform: scale(1.15); } 100% { background: rgba(0,0,0,.45); transform: scale(1); } }
 /* em pausa: só o play ao centro */
 #player-center.paused span[data-k=rew], #player-center.paused span[data-k=fwd] { visibility: hidden; }
-#player-title { font-size: 40px; margin-bottom: 20px; }
-#player-progress { height: 8px; background: rgba(255,255,255,.25); border-radius: 4px; }
-#player-progress-bar { height: 8px; width: 0; background: #8bc53f; border-radius: 4px; }
-#player-time { margin-top: 12px; font-size: 24px; color: #cdd; }
-#player-quality { margin-top: 10px; font-size: 22px; color: #8bc53f; }
-#player-hint { margin-top: 6px; font-size: 22px; color: #9aa; }
-#player-time, #player-hint, #player-quality { white-space: pre; }
 .live-badge { color: #fff; background: #d0021b; padding: 2px 12px; border-radius: 6px; font-weight: bold; }
 .behind { color: #f5c542; }
 #player-debug { display: none; position: absolute; top: 40px; right: 40px; width: 900px; margin: 0;

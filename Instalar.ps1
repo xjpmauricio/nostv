@@ -50,6 +50,23 @@ try {
     Write-Host "  não consegui descarregar o ícone NOS — uso um ícone genérico" -ForegroundColor Yellow
 }
 if (-not (Test-Path $appIcon)) { Fail "Não foi possível criar o icon.png." }
+# o ícone da NOS tem os cantos arredondados (transparentes); na lista de apps da TV tem de ser quadrado:
+# pinta-se por baixo um quadrado da cor do fundo do próprio ícone (lida a meio da margem de cima)
+try {
+    Add-Type -AssemblyName System.Drawing
+    $src = [System.Drawing.Image]::FromFile($appIcon)
+    $bg = ([System.Drawing.Bitmap]$src).GetPixel([int]($src.Width / 2), 2)
+    if ($bg.A -eq 255) {
+        $sq = New-Object System.Drawing.Bitmap $src.Width, $src.Height
+        $g = [System.Drawing.Graphics]::FromImage($sq)
+        $g.Clear($bg)
+        $g.DrawImage($src, 0, 0, $src.Width, $src.Height)
+        $g.Dispose(); $src.Dispose()
+        $sq.Save($appIcon, [System.Drawing.Imaging.ImageFormat]::Png)
+        $sq.Dispose()
+        Write-Host "  ícone com cantos retos" -ForegroundColor DarkGray
+    } else { $src.Dispose() }
+} catch { Write-Host "  não consegui endireitar os cantos do ícone ($($_.Exception.Message))" -ForegroundColor Yellow }
 
 # SDK DAS da app web (nostv.pt): descarregado no PC e posto só no pacote (a TV de 2018
 # pode não conseguir carregá-lo diretamente da nostv.pt — certificado/segurança)

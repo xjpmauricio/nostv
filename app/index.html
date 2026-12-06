@@ -34,14 +34,39 @@
 
         <section id="screen-player" class="screen">
             <!-- recuar 10 s | pausa/play | avançar 10 s, ao centro (como o leitor da app web) -->
+            <!-- capa preta ao abrir um canal (esconde o ajuste da imagem nas primeiras imagens) -->
+            <div id="player-cover" class="hidden"></div>
             <div id="player-center" class="hidden"><span data-k="rew"></span><span data-k="pp"></span><span data-k="fwd"></span></div>
-            <div id="player-ui">
-                <div id="player-title"></div>
-                <div id="player-progress"><div id="player-progress-bar"></div></div>
-                <div id="player-time"></div>
-                <div id="player-quality"></div>
-                <div id="player-hint"></div>
+            <!-- menu do player (OK): título + qualidade/ver do início | timeline | Programação/Episódios + tempo -->
+            <div id="player-ui" class="hidden">
+                <div id="pm-main">
+                    <div class="pm-row pm-top">
+                        <div id="pm-title"></div>
+                        <div class="pm-btns">
+                            <span class="pm-btn" data-k="quality"><span id="pm-quality-ic" class="pm-ic"></span><span id="pm-quality-label"></span></span>
+                            <span class="pm-btn" data-k="restart"><span id="pm-restart-ic" class="pm-ic"></span></span>
+                            <div id="pm-quality-pop" class="hidden"></div>
+                        </div>
+                    </div>
+                    <div id="pm-timeline"><div id="player-progress"><div id="pm-avail"></div><div id="player-progress-bar"></div><div id="pm-knob"></div></div></div>
+                    <div class="pm-row pm-bottom">
+                        <div class="pm-btns">
+                            <span class="pm-btn pm-text" data-k="prog">Programação</span>
+                            <span class="pm-btn pm-text" data-k="eps">Episódios</span>
+                            <span class="pm-btn pm-live" data-k="live"><span id="pm-live-ic" class="pm-ic"></span></span>
+                        </div>
+                        <div id="player-time"></div>
+                    </div>
+                </div>
+                <div id="pm-panel">
+                    <div id="pm-panel-head"></div>
+                    <div id="pm-strip-box"><div id="pm-strip"></div></div>
+                </div>
             </div>
+            <!-- a carregar a emissão (até chegar a primeira imagem) -->
+            <div id="player-loading" class="hidden"><span class="pl-spin"></span><span class="pl-text">A carregar…</span></div>
+            <!-- número do canal a ser escrito -->
+            <div id="pm-number" class="hidden"></div>
             <pre id="player-debug"></pre>
         </section>
 
@@ -65,6 +90,7 @@
     <script src="js/das.js"></script>
     <script src="js/navigation.js"></script>
     <script src="js/player.js"></script>
+    <script src="js/playermenu.js"></script>
     <script src="js/views/home.js"></script>
     <script src="js/views/channels.js"></script>
     <script src="js/views/explore.js"></script>

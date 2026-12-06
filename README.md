@@ -1,15 +1,28 @@
 # NOS TV para Samsung (Tizen)
 
-App para TVs Samsung (Tizen, web app `.wgt`) instalada a partir do PC, com os canais em direto da NOS TV.
-Usa a mesma API e o mesmo leitor da app web [nostv.pt](https://nostv.pt) (Shaka Player + Widevine via Nagra).
-Projeto pessoal, para uso com uma assinatura NOS própria.
+**Os canais NOS na sua TV Samsung, sem box e sem cabo.**
 
-- **Início**: as filas da página inicial da NOS ("Os meus canais", "Continuar a ver", …); os programas em direto tocam pelo canal.
-- **Explorar**: categorias → filas e géneros → grelha de conteúdos; `Voltar` sobe um nível.
-- **Canais**: grelha dos canais da subscrição, pela ordem da NOS; OK abre o direto.
-- **Leitor**: abre na qualidade máxima (720p); ▲/▼ mudam a qualidade (720p, 396p, 288p, 144p, Automática),
-  a escolha fica guardada; `Info` mostra o registo do leitor; `Voltar` regressa ao menu.
-- Sem Guia (EPG) nem Videoclube. Filmes/séries a pedido ainda não tocam.
+Esta app leva a NOS TV diretamente para a Smart TV: basta a TV estar ligada à internet (Wi-Fi ou rede de casa)
+para ver os canais em direto, voltar atrás na emissão e ver gravações e filmes do Videoclube. Não é preciso
+instalar cabo de TV, nem box, nem antena: a emissão chega pela internet, como na app web [nostv.pt](https://nostv.pt).
+Precisa apenas de uma assinatura NOS TV ativa.
+
+Projeto pessoal, para uso com uma assinatura NOS própria. A app é uma web app Tizen (`.wgt`) instalada a partir
+do PC, e usa a mesma API e o mesmo leitor da app web (Shaka Player + Widevine via Nagra).
+
+### O que a app faz
+
+- **Arranque direto na TV**: abre logo no último canal visto (ou no canal 1).
+- **Leitor**: OK mostra o menu do leitor (linha do tempo, ver do início, qualidade, direto, Programação, Episódios).
+  Sem o menu, ▲/▼ mudam de canal e ◀/▶ andam para trás ou para a frente na emissão; os números do comando
+  mudam diretamente para esse canal.
+- **Início**: as filas da página inicial da NOS ("Os meus canais", "Continuar a ver", …).
+- **Explorar**: categorias, filas e géneros; `Voltar` sobe um nível.
+- **Canais**: a lista dos canais da subscrição com um leitor pequeno; OK no canal a tocar abre-o em ecrã inteiro.
+- **Guia**: a programação dos canais.
+- **Videoclube**: filmes para alugar ou comprar (com o PIN de compras da NOS) e os alugueres ativos.
+- **Pesquisa**: canais, programas e filmes.
+- `Voltar` fecha janelas e regressa ao menu; no menu de topo pergunta antes de sair da app.
 
 ## Como funciona
 
@@ -25,7 +38,8 @@ Projeto pessoal, para uso com uma assinatura NOS própria.
 - `app/config.xml`: nome `NOS TV`, ID `NosTvTizn1.nostv`, perfil `tv-samsung`, privilégio `drmplay`, CSP com `blob:`
 - `app/index.html`, `app/css/style.css`: ecrã 1920×1080
 - `app/js/`: `auth.js` (sessão), `api.js` (API OTT), `das.js` (registo/assinatura), `player.js` (Shaka/AVPlay),
-  `navigation.js` (D-pad), `views/` (Início, Explorar, Canais), `app.js` (arranque, ecrãs, teclas)
+  `playermenu.js` (menu do leitor, mudança de canal), `navigation.js` (D-pad),
+  `views/` (Início, Explorar, Canais, Guia, Videoclube, Pesquisa, detalhe), `app.js` (arranque, ecrãs, teclas)
 - `app/js/remotelog.js` + `dev/logserver.py`: registo da TV enviado para o PC (porta 8793, `.sessao/tv.log`)
 - `dev/`: versão para o browser do PC (`dev.html?real` usa a sessão real; sem `?real` usa dados simulados)
 - ícone, logótipo e ícones do menu/leitor: são da NOS, por isso não estão no repositório — o `Instalar.ps1`

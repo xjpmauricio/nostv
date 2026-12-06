@@ -13,16 +13,6 @@ window.UI = {
     t.textContent = msg; t.classList.add('show');
     clearTimeout(t._timer); t._timer = setTimeout(function () { t.classList.remove('show'); }, 4000);
   },
-  // Controlos do player (padrão das TVs, como na mysamsung): aparecem com qualquer tecla,
-  // escondem-se após 4 s sem teclas enquanto está a tocar.
-  showControls: function () {
-    var ui = document.getElementById('player-ui');
-    ui.className = '';
-    clearTimeout(UI._hideTimer);
-    UI._hideTimer = setTimeout(function () {
-      if (window.Player.isPlaying()) ui.className = 'faded'; else UI.showControls();
-    }, 4000);
-  },
   // Ícones ao centro do leitor, como na app web (recuar 10 s | pausa/play | avançar 10 s).
   // "which" (rew/fwd/pp) é a tecla premida: fica destacada por momentos. Escondem-se após 3 s;
   // em pausa o ícone de play fica à vista até se retomar.
@@ -65,27 +55,8 @@ window.UI = {
     function f(x) { x = Math.floor(x / 1000); return Math.floor(x / 60) + ':' + ('0' + (x % 60)).slice(-2); }
     if (tt) tt.textContent = f(ms) + (dur ? ' / ' + f(dur) : '');
   },
-  // timeline do direto: barra = janela de 2 h; texto = hora de emissão e atraso para o direto
-  playerTimeline: function (t) {
-    var bar = document.getElementById('player-progress-bar');
-    var span = t.end - t.start;
-    if (bar && span > 0) bar.style.width = Math.max(0, Math.min(100, 100 * (t.pos - t.start) / span)) + '%';
-    var tt = document.getElementById('player-time');
-    if (!tt) return;
-    function two(n) { return ('0' + n).slice(-2); }
-    function dur(s) {
-      s = Math.round(s);
-      var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
-      return (h ? h + ':' + two(m) : m) + ':' + two(x);
-    }
-    var clock = t.at ? two(t.at.getHours()) + ':' + two(t.at.getMinutes()) + ':' + two(t.at.getSeconds()) : '';
-    var state = t.paused && !t.seeking ? '❚❚  ' : '';
-    var where = t.live
-      ? (t.atLive ? '<span class="live-badge">● DIRETO</span>'
-                  : '<span class="behind">−' + dur(t.behind) + ' do direto</span>')
-      : dur(t.pos) + ' / ' + dur(t.end);
-    tt.innerHTML = state + (clock ? clock + '   ' : '') + where;
-  }
+  // timeline (o menu do player desenha o programa em emissão)
+  playerTimeline: function (t) { window.PlayerMenu.timeline(t); }
 };
 
 window.App = (function () {
@@ -94,6 +65,11 @@ window.App = (function () {
   // subpastas abertas dentro de uma secção (Explorar): guardam o conteúdo e o foco anteriores
   var viewStack = [];
   var playerFromMini = false; // ecrã inteiro aberto a partir do player pequeno de "Canais"
+
+  // ícone de TV com o ponto vermelho de "em emissão"
+  var IC_TV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+    '<rect x="2.5" y="5" width="19" height="13" rx="2"/><path d="M8 21h8M12 18v3"/>' +
+    '<circle class="live-dot" cx="12" cy="11.5" r="2.6" fill="#ff4d5e" stroke="none"/></svg>';
 
   function buildMenu() {
     var nav = document.getElementById('main-menu');
@@ -126,6 +102,13 @@ window.App = (function () {
     // à direita, como na app web: lupa (pesquisa) e o avatar do perfil em sessão (definições)
     var right = document.createElement('span');
     right.className = 'menu-right';
+    // à esquerda da pesquisa: voltar à emissão do último canal visto (player em ecrã inteiro)
+    var live = document.createElement('button');
+    live.className = 'menu-round menu-live focusable';
+    live.setAttribute('data-menu-id', 'live');
+    live.innerHTML = IC_TV;
+    live.addEventListener('click', function () { startLastChannel(true); });
+    right.appendChild(live);
     var s = document.createElement('button');
     s.className = 'menu-round focusable';
     s.setAttribute('data-menu-id', 'search');
@@ -152,8 +135,121 @@ window.App = (function () {
     else a.innerHTML = '<span class="menu-glyph">' + Util.esc((nick.charAt(0) || '•').toUpperCase()) + '</span>';
   }
 
-  function openProfile() {
+  // ---------- confirmação de saída: Voltar no topo do menu pergunta antes de fechar a app ----------
+  // o foco começa em "Sim" (Voltar + OK sai); Voltar outra vez ou "Não" ficam na app
+  function confirmExit() {
+    if (App._closeSide) return;
     var back = window.Nav.current();
+    var el = document.createElement('div');
+    el.className = 'modal open exit-modal';
+    el.innerHTML =
+      '<div class="exit-panel">' +
+        '<h1>Sair da NOS TV?</h1>' +
+        '<div class="exit-btns">' +
+          '<button class="btn focusable" data-act="exit">Sim</button>' +
+          '<button class="btn focusable" data-act="cancel">Não</button>' +
+        '</div>' +
+      '</div>';
+    document.getElementById('screen-main').appendChild(el);
+    function close() {
+      if (el.parentNode) el.parentNode.removeChild(el);
+      App._closeSide = null;
+      if (back && document.body.contains(back)) window.Nav.setFocus(back); else window.Nav.refresh();
+    }
+    App._closeSide = close;
+    el.querySelector('[data-act="cancel"]').addEventListener('click', close);
+    el.querySelector('[data-act="exit"]').addEventListener('click', function () {
+      console.log('[app] saída confirmada');
+      try { tizen.application.getCurrentApplication().exit(); } catch (x) { close(); }
+    });
+    window.Nav.setFocus(el.querySelector('[data-act="exit"]'));
+  }
+
+  // ---------- PIN do perfil (o mesmo da app web: protege conteúdos e alugueres) ----------
+  //   POST /profiles/<id>/validatePin {Code}            -> confirma o PIN atual
+  //   PUT  /profiles/<id>/changePin   {Code?, NewCode}  -> define (sem Code) ou muda o PIN
+  // A NOS nunca devolve o PIN: só se valida ou muda. O PIN nunca vai para o registo.
+  var PIN_LEN = 4;
+  function pinState() { return profile && profile.IsPinProtected ? 'ativo' : 'desligado'; }
+
+  function profilePin(panel, done) {
+    var pid = profile && profile.ProfileId;
+    if (!pid) { UI.toast('Perfil desconhecido: não é possível mudar o PIN.'); return; }
+    var has = !!profile.IsPinProtected;
+    var st = { step: has ? 'cur' : 'new', code: '', cur: null, fresh: null, busy: false };
+    var ASK = { cur: 'Introduz o PIN atual', 'new': 'Escolhe o novo PIN (' + PIN_LEN + ' dígitos)', rep: 'Repete o novo PIN' };
+    var keys = '';
+    for (var i = 1; i <= 9; i++) keys += '<button class="pin-key focusable" data-n="' + i + '">' + i + '</button>';
+    keys += '<button class="pin-key focusable" data-n="0">0</button><button class="pin-key wide focusable" data-n="del">⌫</button>';
+    panel.innerHTML =
+      '<div class="pin-box side-pin">' +
+        '<h2>' + (has ? 'Mudar PIN do perfil' : 'Definir PIN do perfil') + '</h2>' +
+        '<div class="pin-what">Protege conteúdos para adultos e alugueres</div>' +
+        '<div class="pin-ask"></div>' +
+        '<div class="pin-dots">' + new Array(PIN_LEN + 1).join('<i></i>') + '</div>' +
+        '<div class="pin-msg"></div>' +
+        '<div class="pin-keys">' + keys + '</div>' +
+        '<button class="btn focusable pin-cancel">Cancelar</button>' +
+      '</div>';
+    function draw() {
+      panel.querySelector('.pin-ask').textContent = ASK[st.step];
+      Array.prototype.forEach.call(panel.querySelectorAll('.pin-dots i'), function (d, i) {
+        d.className = i < st.code.length ? 'on' : '';
+      });
+    }
+    function msg(t, ok) { var m = panel.querySelector('.pin-msg'); m.textContent = t || ''; m.className = 'pin-msg' + (ok ? ' ok' : ''); }
+    function finish() { App._pinKey = null; done(); }
+    function key(n) {
+      if (st.busy) return;
+      if (n === 'del') st.code = st.code.slice(0, -1);
+      else if (st.code.length < PIN_LEN) st.code += n;
+      msg(''); draw();
+      if (st.code.length === PIN_LEN) next();
+    }
+    function next() {
+      var code = st.code; st.code = '';
+      if (st.step === 'cur') {
+        st.busy = true; msg('A confirmar…', true);
+        window.Api.raw('/profiles/' + encodeURIComponent(pid) + '/validatePin', { method: 'POST', body: { Code: code } }).then(function (ok) {
+          st.busy = false;
+          if (ok === false) { draw(); msg('PIN incorreto. Tenta outra vez.'); return; }
+          st.cur = code; st.step = 'new'; draw(); msg('');
+        }, function (e) {
+          st.busy = false; draw();
+          msg(e.status && e.status < 500 ? 'PIN incorreto. Tenta outra vez.' : 'Erro: ' + e.message);
+        });
+      } else if (st.step === 'new') {
+        st.fresh = code; st.step = 'rep'; draw();
+      } else {
+        if (code !== st.fresh) { st.fresh = null; st.step = 'new'; draw(); msg('Os PIN não coincidem. Escolhe outra vez.'); return; }
+        st.busy = true; msg('A guardar…', true);
+        var body = { NewCode: code };
+        if (st.cur) body.Code = st.cur;
+        window.Api.raw('/profiles/' + encodeURIComponent(pid) + '/changePin', { method: 'PUT', body: body }).then(function () {
+          console.log('[perfil] PIN ' + (has ? 'mudado' : 'definido'));
+          profile.IsPinProtected = true;
+          UI.toast(has ? 'PIN do perfil mudado.' : 'PIN do perfil definido.');
+          finish();
+        }, function (e) {
+          console.warn('[perfil] PIN não guardado: ' + e.message);
+          st.busy = false; st.fresh = null; st.step = 'new'; draw();
+          var info = e.info && (e.info.Message || e.info.Title);
+          msg('Não foi possível guardar o PIN' + (info ? ': ' + info : '') + '.');
+        });
+      }
+    }
+    Array.prototype.forEach.call(panel.querySelectorAll('.pin-key'), function (k) {
+      k.addEventListener('click', function () { key(k.getAttribute('data-n')); });
+    });
+    panel.querySelector('.pin-cancel').addEventListener('click', finish);
+    App._pinKey = key;            // números do comando
+    App._closeSide = finish;      // Voltar: sai do PIN e volta às definições
+    draw();
+    window.Nav.setFocus(panel.querySelector('.pin-key'));
+  }
+
+  function openProfile(backEl) {
+    var back = backEl && backEl.nodeType ? backEl : window.Nav.current();
     var el = document.createElement('div');
     el.className = 'modal open side-modal';
     var img = profile && profile.Avatar && profile.Avatar.Image && profile.Avatar.Image.Url;
@@ -168,6 +264,8 @@ window.App = (function () {
           '<div class="side-nick">' + Util.esc(nick) + '</div>' +
         '</div>' +
         '<button class="side-row focusable" data-act="close"><small>Voltar</small>Fechar definições</button>' +
+        '<button class="side-row focusable" data-act="pin"><small>PIN do perfil · ' + pinState() + '</small>' +
+          (profile && profile.IsPinProtected ? 'Mudar PIN' : 'Definir PIN') + '</button>' +
         '<button class="side-row focusable" data-act="logout"><small>Sessão NOS</small>Terminar sessão</button>' +
         '<div class="side-note"></div>' +
         '<div class="side-ver">NOS TV para Samsung' + (ver ? ' · ' + Util.esc(ver) : '') + '</div>' +
@@ -180,6 +278,14 @@ window.App = (function () {
     }
     App._closeSide = close;
     var confirm = false;
+    el.querySelector('[data-act=pin]').addEventListener('click', function () {
+      // o fluxo do PIN ocupa o painel; Voltar ou Cancelar regressam às definições (já atualizadas)
+      profilePin(el.querySelector('.side-panel'), function () {
+        if (el.parentNode) el.parentNode.removeChild(el);
+        App._closeSide = null;
+        openProfile(back);
+      });
+    });
     el.querySelector('[data-act=close]').addEventListener('click', close);    el.querySelector('[data-act=logout]').addEventListener('click', function () {
       // pede confirmação: depois disto a TV só volta a entrar com o Login.cmd + Instalar no PC
       if (!confirm) {
@@ -226,10 +332,56 @@ window.App = (function () {
     var id = window.CONFIG.menu.startItemId;
     var item = window.CONFIG.menu.items.filter(function (i) { return i.id === id; })[0]
              || window.CONFIG.menu.items[0];
-    UI.showScreen('screen-main');
+    // o arranque vai direto para o player (ecrã preto com o indicador): o menu prepara-se por baixo,
+    // sem aparecer; "Canais" tem o seu próprio player pequeno, por isso aí mostra-se logo o menu
+    var boot = item.id !== 'channels';
+    if (boot) bootCover(true);
+    else UI.showScreen('screen-main');
     buildMenu();
     window.Nav.refresh();
     openMenu(item);
+    startLastChannel(false, boot);
+  }
+
+  function bootCover(on) {
+    if (on) UI.showScreen('screen-player');
+    ['player-cover', 'player-loading'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.className = on ? '' : 'hidden';
+    });
+  }
+  // o arranque não chegou ao player: mostra o menu que já está carregado
+  function bootFailed() {
+    bootCover(false);
+    UI.showScreen('screen-main');
+    window.Nav.refresh();
+  }
+
+  // ao arrancar a app: player em ecrã inteiro com o último canal visto (ou o canal 1);
+  // Voltar sai para o menu, que já está carregado por baixo
+  // fromMenu: carregado no ícone do menu de topo (abre sempre, mesmo em "Canais")
+  function startLastChannel(fromMenu, boot) {
+    // em "Canais" com o player pequeno a tocar: passa esse canal para ecrã inteiro (sem recomeçar)
+    if (fromMenu && window.ViewChannels.isActive() && window.ViewChannels.fullscreenPlaying()) return;
+    window.Api.channels().then(function (data) {
+      var list = (Array.isArray(data) ? data : (data.channels || data.items || [])).filter(function (c) {
+        var ps = c.PersonalSettings;
+        return !ps || (ps.IsSubscribed !== false && ps.IsPlaybackEnabled !== false);
+      }).sort(function (a, b) { return (a.Position || a.number || 0) - (b.Position || b.number || 0); });
+      var last = null; try { last = localStorage.getItem('nostv.lastChannel'); } catch (e) {}
+      var ch = list.filter(function (c) { return last && String(c.ServiceId || c.id) === last; })[0] ||
+               list.filter(function (c) { return (c.Position || c.number) === 1; })[0] || list[0];
+      var asset = ch && (ch.AssetId || ch.id);
+      if (!asset) { if (boot) bootFailed(); return; }
+      console.log('[app] arranque: canal ' + ch.Position + ' ' + ch.Name + (last ? '' : ' (sem último canal)'));
+      // no arranque, "Canais" tem o seu próprio player pequeno: não sobrepor
+      if (!fromMenu && window.ViewChannels.isActive()) return;
+      if (fromMenu && window.ViewChannels.isActive()) window.ViewChannels.leave();
+      App.openContent(asset, ch.Name || ch.name);
+    }, function (e) {
+      console.warn('[app] arranque sem canal: ' + e.message);
+      if (boot) bootFailed();
+    });
   }
 
   function enterApp() {
@@ -271,6 +423,13 @@ window.App = (function () {
     });
   }
 
+  // nome curto do elemento com foco (para o registo)
+  function focusName(el) {
+    if (!el) return 'nenhum';
+    return el.getAttribute('data-menu-id') || el.id ||
+           ((el.className || '').toString().split(' ')[0] + ':' + (el.textContent || '').trim().slice(0, 20));
+  }
+
   function onKey(e) {
     var K = window.KEYS, code = e.keyCode;
     // a escrever num campo (pesquisa de canais): as teclas são do teclado da TV/PC;
@@ -286,8 +445,10 @@ window.App = (function () {
     }
     if (code === 27) code = K.BACK; // Esc no PC = Voltar (a TV nunca envia 27)
     if (document.getElementById('screen-player').classList.contains('active')) {
+      // o menu do player trata das teclas (OK abre o menu, setas navegam, números mudam de canal);
+      // Voltar só sai do player com o menu fechado
+      if (window.PlayerMenu.onKey(code)) { e.preventDefault(); return; }
       if (code === K.BACK || code === K.STOP || code === K.EXIT) {
-        clearTimeout(UI._hideTimer);
         App.backToMain();
         if (playerFromMini) {
           // veio do player pequeno de "Canais": continua a tocar lá
@@ -297,30 +458,28 @@ window.App = (function () {
           // voltar ao menu primeiro; parar o player depois (o leitor pode demorar a largar)
           setTimeout(function () { window.Player.stop(); }, 0);
         }
-      } else {
-        if (code === K.ENTER || code === K.PLAYPAUSE || code === K.PLAY || code === K.PAUSE) {
-          window.Player.togglePause();
-          UI.playerCenter('pp');
-        }
-        if (code === K.INFO || code === 73 /* I no PC */) App.showPlayerLog();
-        if (code === K.UP) window.Player.cycleQuality(+1);
-        if (code === K.DOWN) window.Player.cycleQuality(-1);
-        // recuar/avançar 10 s (como os botões do leitor da app web); tecla mantida acumula
-        if (code === K.LEFT || code === K.REWIND) { window.Player.seekBy(-10); UI.playerCenter('rew'); }
-        if (code === K.RIGHT || code === K.FF) { window.Player.seekBy(+10); UI.playerCenter('fwd'); }
-        if (code === K.GREEN || code === 71 /* G no PC */) window.Player.goLive();
-        UI.showControls();
       }
       e.preventDefault();
       return;
     }
     // painel de definições (avatar): Voltar fecha-o
     if (App._closeSide && code === K.BACK) { App._closeSide(); e.preventDefault(); return; }
+    // PIN do perfil (nas definições): os números do comando escrevem o PIN
+    if (App._pinKey && code >= 48 && code <= 57) { App._pinKey(String(code - 48)); e.preventDefault(); return; }
+    if (App._pinKey && code >= 96 && code <= 105) { App._pinKey(String(code - 96)); e.preventDefault(); return; }
     // janela de um filme do Videoclube: Voltar fecha-a (ou sai do PIN); números escrevem o PIN
     if (window.ViewStore.isModalOpen()) {
       if (code === K.BACK) { window.ViewStore.back(); e.preventDefault(); return; }
       if (code >= 48 && code <= 57) { window.ViewStore.digit(code - 48); e.preventDefault(); return; }
       if (code >= 96 && code <= 105) { window.ViewStore.digit(code - 96); e.preventDefault(); return; }
+    }
+    // qualquer outra janela de diálogo aberta: Voltar fecha-a primeiro (só depois volta ao menu / pergunta se sai)
+    var stray = code === K.BACK && document.querySelector('.screen.active .modal.open');
+    if (stray) {
+      stray.parentNode.removeChild(stray);
+      window.Nav.refresh();
+      e.preventDefault();
+      return;
     }
     switch (code) {
       case K.LEFT:
@@ -347,8 +506,18 @@ window.App = (function () {
       case K.DOWN:  window.Nav.move('DOWN'); break;
       case K.ENTER: window.Nav.activate(); break;
       case K.BACK:  // "Voltar" sai da subpasta; no topo fecha a app (como a mysamsung)
+        e.preventDefault();   // a TV nunca trata o Voltar por conta própria
+        var now = window.Nav.current();
+        console.log('[tecla] Voltar em ' + currentView + ' (foco: ' + focusName(now) + ')');
         if (viewStack.length) { App.popView(); break; }
-        try { tizen.application.getCurrentApplication().exit(); } catch (x) {}
+        // Voltar com o foco na página (cards, listas, campo da pesquisa…) devolve o foco ao separador
+        // da secção no menu de topo (na Pesquisa, à lupa); só com o foco já no menu pergunta se sai
+        if (!(now && now.closest && now.closest('#main-menu'))) {
+          var tabEl = document.querySelector('#main-menu [data-menu-id="' + currentView + '"]') ||
+                      document.querySelector('.menu-item.active');
+          if (tabEl) { window.Nav.setFocus(tabEl); break; }
+        }
+        confirmExit();   // pergunta antes de fechar (evita sair por engano)
         break;
       default: break;
     }
@@ -403,6 +572,7 @@ window.App = (function () {
     backToMain: function () {
       document.getElementById('player-debug').style.display = 'none';
       UI.hidePlayerCenter();
+      window.PlayerMenu.reset();
       UI.showScreen('screen-main');
       if (lastFocused && document.body.contains(lastFocused)) window.Nav.setFocus(lastFocused);
       else window.Nav.refresh();
@@ -414,29 +584,43 @@ window.App = (function () {
       playerFromMini = true;
       window.Player.setViewport(null);
       UI.showScreen('screen-player');
-      document.getElementById('player-title').textContent = title || '';
       document.getElementById('player-debug').style.display = 'none';
+      window.PlayerMenu.start(window.Player.currentAsset(), title);
       window.Player.refreshUi();
-      UI.showControls();
     },
 
-    // assetId de um canal (ex. "EPGC419")
-    openContent: function (assetId, title) {
-      playerFromMini = false;
-      lastFocused = window.Nav.current();
-      UI.showScreen('screen-player');
-      document.getElementById('player-title').textContent = title || '';
-      document.getElementById('player-debug').textContent = '';
-      UI.showControls();
-      window.Player.playAsset(assetId).catch(function (e) {
+    // muda de canal dentro do player (número do canal, Programação, canal +/-)
+    switchChannel: function (ch) {
+      var title = ch.Name || '';
+      // veio do player pequeno de "Canais": a página passa a ter este canal (ao voltar continua nele)
+      if (playerFromMini) window.ViewChannels.syncPlaying(ch);
+      document.getElementById('player-debug').style.display = 'none';
+      window.PlayerMenu.start(ch.AssetId, title);   // menu fechado: ▲▼ seguidos continuam a mudar de canal
+      window.Player.playAsset(ch.AssetId).catch(function (e) {
+        if (e && e.superseded) return;   // já se mudou para outro canal
         var msg = (e && e.message) || ('erro do leitor ' + (e && e.code));
-        console.warn('[player] falhou: ' + msg + (e && e.data ? ' ' + JSON.stringify(e.data).substr(0, 200) : ''));
-        UI.toast('Não foi possível tocar: ' + msg);
-        App.showPlayerLog();
+        console.warn('[player] falhou: ' + msg);
+        UI.toast('Não foi possível tocar ' + title + ': ' + msg);   // o registo (verde) só com a tecla Info
       });
     },
 
-    // registo do player no ecrã (tecla Info, ou automaticamente em erro) — para diagnosticar na TV
+    // assetId de um canal (ex. "EPGC419")
+    // startTime: segundos desde o início do conteúdo onde começar (gravações: hora oficial do programa)
+    openContent: function (assetId, title, startTime) {
+      playerFromMini = false;
+      lastFocused = window.Nav.current();
+      UI.showScreen('screen-player');
+      document.getElementById('player-debug').textContent = '';
+      window.PlayerMenu.start(assetId, title);
+      window.Player.playAsset(assetId, startTime).catch(function (e) {
+        if (e && e.superseded) return;   // já se pediu outra coisa
+        var msg = (e && e.message) || ('erro do leitor ' + (e && e.code));
+        console.warn('[player] falhou: ' + msg + (e && e.data ? ' ' + JSON.stringify(e.data).substr(0, 200) : ''));
+        UI.toast('Não foi possível tocar: ' + msg);   // o registo (verde) só com a tecla Info
+      });
+    },
+
+    // registo do player no ecrã (só com a tecla Info) — para diagnosticar na TV
     showPlayerLog: function () {
       var d = document.getElementById('player-debug');
       d.textContent = window.Player.log().slice(-12).join('\n');

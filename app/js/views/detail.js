@@ -33,7 +33,20 @@ window.ViewDetail = (function () {
 
   function detailLink(contentId) { return '/nodeItems/' + contentId + '/detail?context=default'; }
 
-  function play(assetId, title) { App.openContent(assetId, title); }
+  function play(assetId, title, startTime) { App.openContent(assetId, title, startTime); }
+
+  // gravações "timewarp" (EPGE…): o excerto começa na margem antes do programa (StartTime, ex. 1 min antes);
+  // começar na hora oficial do programa (EventStartDate) em vez de mostrar o fim do programa anterior
+  function startOffset(w, o) {
+    if (!w || w.StreamType !== 'timewarp' || !w.StartTime || !o || !o.EventStartDate) return 0;
+    var s = (new Date(o.EventStartDate).getTime() - new Date(w.StartTime).getTime()) / 1000;
+    return isFinite(s) && s > 0 && s < 1800 ? s : 0;
+  }
+  function logPlay(title, w, o) {
+    console.log('[detalhe] ver "' + title + '" ' + w.AssetId + ' (' + (w.StreamType || '?') + ', gravação desde ' +
+                (w.StartTime || '?') + ', programa ' + ((o && o.EventStartDate) || '?') + ' - ' + ((o && o.EventEndDate) || '?') +
+                (o && o.Source ? ', ' + o.Source : '') + ', começa em +' + startOffset(w, o) + ' s)');
+  }
 
   // linha "Versão Original • T9 Ep2 • Star Channel HD • 29/nov, 06h18"
   function sourceLine(c) {
@@ -98,7 +111,8 @@ window.ViewDetail = (function () {
 
       var bw = area.querySelector('[data-act=watch]'), bt = area.querySelector('[data-act=trailer]');
       if (bw) bw.addEventListener('click', function () {
-        play(w.AssetId, title + (m.Season ? ' — T' + m.Season + ' Ep' + m.Episode : '') + (sub ? ' · ' + sub : ''));
+        logPlay(title, w, o);
+        play(w.AssetId, title + (m.Season ? ' — T' + m.Season + ' Ep' + m.Episode : '') + (sub ? ' · ' + sub : ''), startOffset(w, o));
       });
       if (bt) bt.addEventListener('click', function () { play(tr.AssetId, title + ' — trailer'); });
       var bb = area.querySelector('[data-act=buy]');
@@ -161,9 +175,11 @@ window.ViewDetail = (function () {
   function playEpisode(e) {
     var c = e.Content, m = c.Metadata || {};
     window.Api.raw(detailLink(c.ContentId)).then(function (d) {
-      var w = canPlay(d.Content || d);
+      var dc = d.Content || d, w = canPlay(dc);
       if (!w) return UI.toast('Este episódio não está disponível para ver.');
-      play(w.AssetId, (m.Title || '') + ' — T' + m.Season + ' Ep' + m.Episode + (m.SubTitle ? ' · ' + m.SubTitle : ''));
+      logPlay(m.Title || '', w, dc.OfferInContext);
+      play(w.AssetId, (m.Title || '') + ' — T' + m.Season + ' Ep' + m.Episode + (m.SubTitle ? ' · ' + m.SubTitle : ''),
+           startOffset(w, dc.OfferInContext));
     }, function (err) { UI.toast('Erro: ' + err.message); });
   }
 
