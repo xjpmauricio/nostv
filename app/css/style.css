@@ -289,6 +289,8 @@ html, body { width: 1920px; height: 1080px; overflow: hidden;
 #player-center span.big { width: 140px; height: 140px; }
 #player-center svg { display: block; width: 60px; height: 60px; margin: 18px; }
 #player-center span.big svg { width: 84px; height: 84px; margin: 28px; }
+/* play: o triângulo tem o "peso" à esquerda; desviar ~10% para a direita para parecer centrado */
+#player-center span.play svg, #player-center span.play b { position: relative; left: 8px; }
 #player-center b { display: block; font-size: 36px; line-height: 96px; }
 #player-center span.big b { line-height: 140px; font-size: 52px; }
 /* tecla premida: destaque verde breve */

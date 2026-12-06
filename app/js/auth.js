@@ -82,6 +82,9 @@ window.Auth = (function () {
       var stored = null;
       try { stored = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
       var seed = window.NOS_SESSION || null;
+      // depois de "Terminar sessão", a sessão que veio no pacote já não serve (só uma mais nova)
+      var out = null; try { out = JSON.parse(localStorage.getItem(KEY + '.out') || 'null'); } catch (e) {}
+      if (seed && out && (seed.saved_at || '') <= (out.seed || '')) seed = null;
       s = stored;
       if (seed && (!stored || (seed.saved_at || '') > (stored.saved_at || ''))) { s = seed; save(); }
       return s;
@@ -113,9 +116,54 @@ window.Auth = (function () {
     // sessão definitivamente inválida (refresh_token expirado/revogado)
     isFatal: function (e) { return e && (e.oauth === 'invalid_grant' || e.status === 400 || e.status === 401); },
 
+    // Logout real: invalida a sessão na NOS (revoga os tokens e termina a sessão NOS ID) e só depois
+    // esquece-a na TV. Fica uma marca para a app não voltar a usar a sessão que veio no pacote.
+    // Devolve uma Promise com { revoked: n, idTokenStillAccepted: bool } (cada passo isolado).
     logout: function () {
+      var old = s;
       s = null;
+      try { localStorage.setItem(KEY + '.out', JSON.stringify({ at: new Date().toISOString(),
+        seed: (window.NOS_SESSION && window.NOS_SESSION.saved_at) || '' })); } catch (e) {}
       try { localStorage.removeItem(KEY); } catch (e) {}
+      if (!old) return Promise.resolve({ revoked: 0 });
+
+      var fb = window.NOSTV_CONFIG.fallback.oauth2;
+      var revokeUrl = (window.CONFIG.oauth2 && window.CONFIG.oauth2.revokeUrl) || fb.revokeUrl;
+      var logoutUrl = (window.CONFIG.oauth2 && window.CONFIG.oauth2.logoutUrl) || fb.logoutUrl;
+      var n = 0;
+      function revoke(token, hint, headers, extra) {
+        if (!token) return Promise.resolve();
+        return fetch(revokeUrl, {
+          method: 'POST',
+          headers: Object.assign({ 'Content-Type': 'application/x-www-form-urlencoded' }, headers || {}),
+          body: Util.qs(Object.assign({ token: token, token_type_hint: hint }, extra || {}))
+        }).then(function (r) { if (r.ok) n++; console.log('[auth] revogar ' + hint + ': HTTP ' + r.status); },
+                function (e) { console.warn('[auth] revogar ' + hint + ' falhou: ' + e.message); });
+      }
+      var a = old.authN || {}, z = old.authZ || {};
+      return Promise.all([
+        revoke(a.refresh_token, 'refresh_token', null, { client_id: old.client_id }),
+        revoke(a.access_token, 'access_token', null, { client_id: old.client_id }),
+        revoke(z.access_token, 'access_token', { Authorization: old.authz_authorization })
+      ]).then(function () {
+        // termina a sessão NOS ID a que o id_token pertence (end session do OpenID)
+        if (!logoutUrl || !a.id_token) return;
+        return fetch(logoutUrl + '?' + Util.qs({ id_token_hint: a.id_token, client_id: old.client_id }),
+                     { method: 'GET', credentials: 'omit' })
+          .then(function (r) { console.log('[auth] terminar sessão NOS ID: HTTP ' + r.status); },
+                function (e) { console.warn('[auth] terminar sessão NOS ID falhou: ' + e.message); });
+      }).then(function () {
+        // confirmação: a NOS ainda aceita o id_token para dar acesso à NOS TV?
+        if (!a.id_token) return { revoked: n, idTokenStillAccepted: false };
+        return fetch(tokenUrl(), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded', Authorization: old.authz_authorization },
+          body: Util.qs({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: a.id_token, scope: 'openid' })
+        }).then(function (r) {
+          console.log('[auth] depois do logout, id_token ' + (r.ok ? 'AINDA ACEITE' : 'recusado (HTTP ' + r.status + ')'));
+          return { revoked: n, idTokenStillAccepted: r.ok };
+        }, function () { return { revoked: n, idTokenStillAccepted: null }; });
+      });
     }
   };
 })();

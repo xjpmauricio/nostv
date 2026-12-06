@@ -39,7 +39,7 @@ window.UI = {
     Array.prototype.forEach.call(box.querySelectorAll('span'), function (s) {
       var k = s.getAttribute('data-k');
       s.innerHTML = parts[k];
-      s.className = k === 'pp' ? 'big' : '';
+      s.className = k === 'pp' ? 'big' + (playing ? '' : ' play') : '';
       if (k === which) { void s.offsetWidth; s.className += ' hit'; }   // reinicia a animação
     });
     box.className = '';
@@ -180,8 +180,7 @@ window.App = (function () {
     }
     App._closeSide = close;
     var confirm = false;
-    el.querySelector('[data-act=close]').addEventListener('click', close);
-    el.querySelector('[data-act=logout]').addEventListener('click', function () {
+    el.querySelector('[data-act=close]').addEventListener('click', close);    el.querySelector('[data-act=logout]').addEventListener('click', function () {
       // pede confirmação: depois disto a TV só volta a entrar com o Login.cmd + Instalar no PC
       if (!confirm) {
         confirm = true;
@@ -189,10 +188,15 @@ window.App = (function () {
           'Carrega OK outra vez para confirmar. Para voltar a entrar é preciso correr o Login.cmd e o Instalar no PC.';
         return;
       }
-      close();
+      el.querySelector('.side-note').textContent = 'A terminar a sessão na NOS…';
       try { window.Player.stop(); } catch (x) {}
-      window.Auth.logout();
-      showLogin('Sessão terminada');
+      // logout real: revoga os tokens e termina a sessão NOS ID antes de esquecer a sessão na TV
+      window.Auth.logout().then(function (res) {
+        close();
+        showLogin(res && res.idTokenStillAccepted
+          ? 'Sessão terminada na TV (a NOS ainda aceita a sessão antiga até expirar)'
+          : 'Sessão terminada');
+      }, function () { close(); showLogin('Sessão terminada'); });
     });
     window.Nav.setFocus(el.querySelector('[data-act=close]'));
   }
