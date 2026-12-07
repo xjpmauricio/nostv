@@ -244,7 +244,7 @@ window.ViewChannels = (function () {
       if (!state) return;
       clearInterval(state.timer);
       state = null;
-      window.Player.stop();
+      window.Player.park();   // em pausa 1 min: voltar a "Canais" ou ir para o mesmo canal retoma sem reabrir
       window.Player.setViewport(null);
     },
 

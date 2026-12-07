@@ -19,6 +19,7 @@ window.Player = (function () {
   var asset = null;   // assetId do que está a tocar (ex. "EPGC419")
   var gen = 0;        // conta os arranques: um arranque substituído por outro (mudar de canal depressa) não é erro
   var certCache = null;   // certificado Widevine (igual para todos os canais): descarregado uma vez
+  var parked = null, PARK_MS = 60000;   // canal em pausa depois de sair do player (temporizador do fecho)
   function superseded() { var s = new Error('substituído por outro canal'); s.superseded = true; return s; }
 
   function log(m) {
@@ -409,6 +410,19 @@ window.Player = (function () {
     // assetId de um canal, ex. "EPGC419"
     // startTime (opcional): segundos onde começar um conteúdo a pedido (ex. gravação: saltar a margem inicial)
     playAsset: function (assetId, startTime) {
+      // o mesmo canal ficou "estacionado" há pouco (saiu-se do player): retoma sem reabrir
+      // (sem novo path, sessão Nagra, licença nem manifesto)
+      if (parked && assetId === asset && !startTime && shakaPlayer && cur) {
+        clearTimeout(parked); parked = null;
+        var v = video();
+        v.style.display = 'block';
+        log('retomar ' + assetId + ' (sem reabrir)');
+        if (shakaPlayer.isLive()) Player.goLive(); else v.play();
+        v.ontimeupdate = updateTimeline;
+        clearInterval(tlTimer); tlTimer = setInterval(updateTimeline, 1000);
+        showQuality();
+        return Promise.resolve();
+      }
       Player.stop();
       dbg = [];
       // página de desenvolvimento no PC: sem Widevine o vídeo nunca toca, e cada tentativa
@@ -533,8 +547,25 @@ window.Player = (function () {
       if (st === 'PLAYING') av.pause(); else if (st === 'PAUSED') av.play();
     },
 
+    // sair do player sem fechar logo: o canal fica em pausa e escondido durante PARK_MS; se se voltar
+    // ao mesmo canal nesse tempo retoma-se (playAsset), senão fecha-se como no stop()
+    park: function () {
+      if (!shakaPlayer || !cur) return Player.stop();   // AVPlay ou nada a tocar: fecha já
+      clearTimeout(parked);
+      cover(false);
+      clearInterval(tlTimer); tlTimer = null;
+      clearTimeout(seekTimer); seekTarget = null;
+      var v = video();
+      v.ontimeupdate = null;
+      try { v.pause(); } catch (e) {}
+      v.style.display = 'none';
+      log('estacionado ' + asset + ' (fecha daqui a ' + PARK_MS / 1000 + ' s)');
+      parked = setTimeout(function () { parked = null; log('estacionamento expirou'); Player.stop(); }, PARK_MS);
+    },
+
     // nunca bloqueia o regresso ao menu: cada passo isolado
     stop: function () {
+      clearTimeout(parked); parked = null;
       var c = cur; cur = null; asset = null; gen++;
       cover(false);
       clearInterval(tlTimer); tlTimer = null;

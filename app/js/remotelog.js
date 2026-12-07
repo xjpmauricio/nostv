@@ -90,4 +90,36 @@
         function (e) { push('LOG', ['[probe] ' + k + ': FALHOU (' + (e && e.message) + ')']); });
     });
   }, 1500);
+
+  // ---- telemetria de memória/desempenho (sessões longas): uma linha [mem] a cada 5 min ----
+  var t0 = Date.now(), lastDropped = 0;
+  function mb(b) { return (b / 1048576).toFixed(1) + ' MB'; }
+  function dur(ms) { var m = Math.floor(ms / 60000); return Math.floor(m / 60) + 'h' + ('0' + m % 60).slice(-2); }
+  function memLine() {
+    var p = [];
+    p.push('ligada ' + dur(Date.now() - t0));
+    var pm = window.performance && performance.memory;
+    if (pm) p.push('JS ' + mb(pm.usedJSHeapSize) + ' / ' + mb(pm.totalJSHeapSize) + ' (limite ' + mb(pm.jsHeapSizeLimit) + ')');
+    try {
+      var si = window.tizen && tizen.systeminfo;
+      if (si && si.getAvailableMemory) p.push('TV livre ' + mb(si.getAvailableMemory()) + ' de ' + mb(si.getTotalMemory()));
+    } catch (e) { p.push('TV livre ? (' + e.name + ')'); }
+    p.push('DOM ' + document.getElementsByTagName('*').length + ' nós, ' + document.images.length + ' imagens');
+    var v = document.getElementById('video');
+    if (v && v.style.display !== 'none' && v.readyState) {
+      var ahead = 0, behind = 0, b = v.buffered;
+      for (var i = 0; i < b.length; i++) {
+        if (b.start(i) <= v.currentTime && v.currentTime <= b.end(i)) { ahead = b.end(i) - v.currentTime; behind = v.currentTime - b.start(i); }
+      }
+      var q = v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality() : null;
+      p.push('vídeo ' + (v.paused ? 'pausa' : 'a tocar') + ' ' + v.videoWidth + 'x' + v.videoHeight +
+             ', buffer +' + Math.round(ahead) + 's/-' + Math.round(behind) + 's (' + b.length + ' troços)');
+      if (q) { p.push('frames perdidos ' + q.droppedVideoFrames + '/' + q.totalVideoFrames + ' (+' + (q.droppedVideoFrames - lastDropped) + ')');
+               lastDropped = q.droppedVideoFrames; }
+    } else p.push('vídeo parado');
+    try { if (window.Player && Player.currentAsset()) p.push('asset ' + Player.currentAsset()); } catch (e) {}
+    push('LOG', ['[mem] ' + p.join(' | ')]);
+  }
+  setTimeout(memLine, 60000);
+  setInterval(memLine, 300000);
 })();

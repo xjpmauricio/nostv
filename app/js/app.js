@@ -146,7 +146,8 @@ window.App = (function () {
       window.ViewChannels.restoreMini();
     } else {
       // voltar ao menu primeiro; parar o player depois (o leitor pode demorar a largar)
-      setTimeout(function () { window.Player.stop(); }, 0);
+      // pára mas não fecha logo: voltar ao mesmo canal no minuto seguinte retoma sem reabrir
+      setTimeout(function () { window.Player.park(); }, 0);
     }
   }
 
