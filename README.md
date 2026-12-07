@@ -52,8 +52,8 @@ do PC, e usa a mesma API e o mesmo leitor da app web (Shaka Player + Widevine vi
 
 ## Instalar na TV a partir do PC
 
-TVs de teste: Samsung QE43Q60BA (2022, Tizen 6.5) em `192.168.1.172` (predefinida) e
-UE55NU7026 (2018, Tizen 4.0) em `192.168.1.230`; PC em `192.168.1.246`.
+Testada em Samsung QE43Q60BA (2022, Tizen 6.5) e UE55NU7026 (2018, Tizen 4.0). O IP da TV predefinida está
+no início do `Instalar.ps1` (`$TvIp`); para outra TV usa `Instalar.ps1 -TvIp <ip-da-tv>`.
 
 ### O que é preciso no PC
 
@@ -70,7 +70,7 @@ só a linha de comandos. O instalador traz o seu próprio Java.
 ### Instalar o Tizen Studio automaticamente (PowerShell)
 
 ```powershell
-cd C:\Users\bluem\WORK\nostv\nosapp
+cd <pasta do projeto>\nosapp
 .\Instalar-SDK.cmd
 ```
 
