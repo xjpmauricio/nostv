@@ -1,6 +1,7 @@
 ﻿# Empacota a app "NOS TV", instala-a na TV Samsung e abre-a.
 # Uso: duplo clique em "Instalar.cmd" (ou: pwsh -File Instalar.ps1 [ip-da-tv] [-SoEmpacotar])
-# Requisitos: Tizen Studio em C:\tizen-studio, modo programador ligado na TV (com o IP deste PC).
+# Requisitos: Tizen Studio CLI em C:\tizen-studio e perfil de assinatura (o Instalar-SDK.cmd trata dos dois),
+#             modo programador ligado na TV (com o IP deste PC).
 # Assina com o mesmo certificado de autor da app "mysamsung" (perfil "mysamsung"), que a TV já aceita.
 
 param(
@@ -25,12 +26,12 @@ function Fail($msg) {
 }
 function Step($msg) { Write-Host $msg -ForegroundColor Cyan }
 
-if (-not (Test-Path $tizen)) { Fail "Não encontrei o Tizen Studio em C:\tizen-studio." }
+if (-not (Test-Path $tizen)) { Fail "Não encontrei o Tizen Studio em C:\tizen-studio.`nCorre primeiro o Instalar-SDK.cmd (descarrega e instala o Tizen Studio CLI)." }
 
 # 1) perfil de assinatura (criado pela app mysamsung)
 $profiles = Get-Content 'C:\tizen-studio-data\profile\profiles.xml' -Raw -ErrorAction SilentlyContinue
 if ($profiles -notmatch "profile name=`"$signProfile`"") {
-    Fail "Não encontrei o perfil de assinatura '$signProfile'.`nCorre primeiro o Instalar.cmd da app mysamsung (cria o certificado)."
+    Fail "Não encontrei o perfil de assinatura '$signProfile'.`nCorre primeiro o Instalar-SDK.cmd (cria o certificado e o perfil)."
 }
 
 # 2) empacotar: só a pasta app\ (o código de desenvolvimento em dev\ nunca vai para a TV)

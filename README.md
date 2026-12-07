@@ -14,6 +14,10 @@ do PC, e usa a mesma API e o mesmo leitor da app web (Shaka Player + Widevine vi
 
 - **Arranque direto na TV**: abre logo no último canal visto (ou no canal 1).
 - **Leitor**: OK mostra o menu do leitor (linha do tempo, ver do início, qualidade, direto, Programação, Episódios).
+  Episódios mostra a programação do canal como a Guia: abre no dia que se está a ver e carrega o dia
+  anterior/seguinte só ao chegar perto da ponta (até 7 dias para trás e 6 para a frente); OK num programa
+  antigo salta para ele (recuo de 2 h) ou abre a gravação. Ao sair do leitor o canal fica 1 min em pausa:
+  voltar a ele nesse tempo retoma sem reabrir (sem nova sessão de vídeo).
   Sem o menu, ▲/▼ mudam de canal e ◀/▶ andam para trás ou para a frente na emissão; os números do comando
   mudam diretamente para esse canal.
 - **Início**: as filas da página inicial da NOS ("Os meus canais", "Continuar a ver", …).
@@ -51,8 +55,64 @@ do PC, e usa a mesma API e o mesmo leitor da app web (Shaka Player + Widevine vi
 TVs de teste: Samsung QE43Q60BA (2022, Tizen 6.5) em `192.168.1.172` (predefinida) e
 UE55NU7026 (2018, Tizen 4.0) em `192.168.1.230`; PC em `192.168.1.246`.
 
+### O que é preciso no PC
+
+| | Para quê | Como obter |
+|---|---|---|
+| **Tizen Studio CLI** (`web-cli`) em `C:\tizen-studio` | `tizen.bat` (empacotar, assinar, instalar, abrir) e `sdb.exe` (ligar à TV) | `Instalar-SDK.cmd` (automático) |
+| Certificado de autor + perfil de assinatura `mysamsung` | assinar o `.wgt` (a TV em modo programador aceita um certificado de autor Tizen) | `Instalar-SDK.cmd` (automático) |
+| Windows PowerShell 5.1 ou 7 | correr os scripts | já vem com o Windows |
+| Python 3 (opcional) | `dev/logserver.py` (registo da TV no PC) e `dev/serve.py` (versão do PC) | `winget install Python.Python.3.12` |
+
+**Não é preciso** o IDE do Tizen Studio, nem as extensões da Samsung (TV Extension, Samsung Certificate):
+só a linha de comandos. O instalador traz o seu próprio Java.
+
+### Instalar o Tizen Studio automaticamente (PowerShell)
+
+```powershell
+cd C:\Users\bluem\WORK\nostv\nosapp
+.\Instalar-SDK.cmd
+```
+
+O `tools\Instalar-SDK.ps1` faz o seguinte e salta os passos que já estiverem feitos:
+1. descarrega o instalador oficial
+   `https://download.tizen.org/sdk/Installer/tizen-studio_6.1/web-cli_Tizen_Studio_6.1_windows-64.exe` (~280 MB),
+   confirma a assinatura digital e instala sem perguntas em `C:\tizen-studio` (`--accept-license C:\tizen-studio`);
+2. cria o certificado de autor e o perfil de assinatura `mysamsung` (`tizen certificate` +
+   `tizen security-profiles add`); a palavra-passe fica em `.sessao\signing-password` (fora do git).
+
+Opções: `-Versao 6.1` (outra versão do Tizen Studio), `-Destino C:\tizen-studio`, `-Perfil mysamsung`.
+Os mesmos passos à mão, se preferires:
+
+```powershell
+$exe = "$env:TEMP\web-cli_Tizen_Studio_6.1_windows-64.exe"
+Invoke-WebRequest https://download.tizen.org/sdk/Installer/tizen-studio_6.1/web-cli_Tizen_Studio_6.1_windows-64.exe -OutFile $exe -UseBasicParsing
+Start-Process $exe -ArgumentList '--accept-license','C:\tizen-studio' -Wait
+C:\tizen-studio\tools\ide\bin\tizen.bat certificate -a mysamsung -p <palavra-passe> -c PT -n mysamsung -f mysamsung
+C:\tizen-studio\tools\ide\bin\tizen.bat security-profiles add -n mysamsung -a C:\tizen-studio-data\keystore\author\mysamsung.p12 -p <palavra-passe>
+```
+
+> Se a TV já tem a app instalada com outro certificado (ex. o do `mysamsung` de outro PC), a instalação
+> falha por assinatura diferente: desinstala a app na TV primeiro ou usa o mesmo `.p12`.
+> Existe também o "Tizen SDK 10" (`tizen-sdk_10.0/web-cli_Tizen_SDK_10.0_windows-64.exe`), ainda não testado
+> com esta app.
+
+### Passos
+
 1. **Modo programador na TV**: Apps → `1 2 3 4 5` → **Developer mode: On** → IP do PC → reiniciar a TV.
-2. **Tizen Studio** (CLI + extensão TV) em `C:\tizen-studio`, e o perfil de assinatura `mysamsung`
-   (criado pelo `Instalar.cmd` da app [mysamsung](https://github.com/xjpmauricio/mysamsung)).
+2. **SDK**: `Instalar-SDK.cmd` (uma vez por PC).
 3. **Login** (uma vez): `Login.cmd`.
 4. **Instalar**: `Instalar.cmd` (ou `Instalar.ps1 -TvIp <ip>` para outra TV). Empacota, instala e abre a app.
+   `Instalar.ps1 -SoEmpacotar` só cria o `build\NOSTV.wgt`, sem precisar da TV.
+
+### Registo da TV (desenvolvimento)
+
+Os pacotes feitos pelo `Instalar.ps1` enviam o registo da app para o PC. Para o receber:
+
+```powershell
+python dev\logserver.py
+```
+
+As linhas ficam em `.sessao\tv.log`: erros, eventos do leitor e, a cada 5 min, uma linha `[mem]` com a memória
+(JS e livre na TV), nós do DOM e imagens, buffer do vídeo e frames perdidos. A tecla **Info** do comando mostra
+as últimas linhas do leitor no ecrã.

@@ -347,6 +347,7 @@ body.modal-open #video { z-index: 0 !important; }
 .pm-panel-title { font-size: 34px; font-weight: bold; }
 .pm-panel-ch img { height: 56px; vertical-align: middle; }
 .pm-panel-num { font-size: 32px; font-weight: bold; margin-right: 22px; vertical-align: middle; }
+.pm-panel-day { font-size: 30px; font-weight: bold; margin-left: 30px; vertical-align: middle; color: #e8e8ee; }
 .pm-panel-hint { font-size: 24px; color: #cfd0d8; white-space: pre; }
 #pm-strip-box { overflow: hidden; margin: 0 -110px; padding: 0 110px; }
 #pm-strip { white-space: nowrap; height: 330px; -webkit-transition: -webkit-transform .2s; transition: transform .2s; }

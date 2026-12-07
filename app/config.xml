@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- App web Tizen (TV Samsung). O "package" tem de ter exatamente 10 letras/números. -->
 <widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets"
-        id="http://nostv.local/app" version="0.1.0" viewmodes="maximized">
+        id="http://nostv.local/app" version="1.0.0" viewmodes="maximized">
     <tizen:application id="NosTvTizn1.nostv" package="NosTvTizn1" required_version="2.3"/>
     <content src="index.html"/>
     <feature name="http://tizen.org/feature/screen.size.normal.1080.1920"/>

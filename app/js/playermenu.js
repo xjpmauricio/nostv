@@ -13,8 +13,10 @@
  *   - ver do início: salta para o início do programa (se ainda estiver na janela de recuo de 2 h);
  *   - Programação: faixa com o que está a dar nos outros canais; OK muda de canal;
  *   - Direto (ícone, abaixo da timeline): volta ao ponto mais recente da emissão;
- *   - Episódios: faixa com a programação do canal (antes / agora / a seguir); OK num programa já
- *     emitido salta para ele (se ainda estiver no recuo).
+ *   - Episódios: faixa com a programação do canal, como na Guia: abre no dia do que se está a ver e,
+ *     ao chegar perto de uma ponta, carrega o dia anterior / seguinte (um de cada vez; até 7 dias para
+ *     trás e 6 para a frente). OK num programa já emitido salta para ele (no recuo de 2 h) ou, mais
+ *     antigo, abre a gravação do programa.
  * Números (teclado numérico do comando): escreve o número do canal; Concluído/OK (ou 2,5 s sem
  * teclas) muda para esse canal.
  * A timeline mostra o programa em emissão (início -> fim), como na app NOS; sem programação
@@ -101,6 +103,66 @@ window.PlayerMenu = (function () {
         refreshProg();
         return sched;
       }, function (e) { console.warn('[menu] programação: ' + e.message); return null; });
+  }
+
+  // ---- programação por dias (faixa Episódios), como na Guia: um dia de cada vez, só quando é preciso ----
+  var DAYS_BACK = 7, DAYS_AHEAD = 6;   // os mesmos limites da Guia
+  var WD = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+  var dayCache = {};                   // 'ServiceId|início do dia' -> programas (esquecido ao mudar de conteúdo)
+  function dayStart(o) { var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + o); return d; }
+  function dayOffset(ms) { return Math.round((new Date(ms).setHours(0, 0, 0, 0) - dayStart(0).getTime()) / 86400000); }
+  function dayLabel(o) {
+    if (o === 0) return 'Hoje';
+    if (o === -1) return 'Ontem';
+    if (o === 1) return 'Amanhã';
+    var d = dayStart(o);
+    return WD[d.getDay()] + ' ' + two(d.getDate()) + '/' + two(d.getMonth() + 1);
+  }
+  function loadDay(c, o) {
+    var a = dayStart(o), k = keyOf(c) + '|' + a.getTime();
+    if (dayCache[k]) return Promise.resolve(dayCache[k]);
+    var b = new Date(a.getTime() + 86400000 - 1000);
+    log('programação de ' + dayLabel(o) + ' (' + (c.Name || keyOf(c)) + ')');
+    return window.Api.raw('/schedule/range/contents?channels=' + keyOf(c) + '&minDate=' + iso(a) +
+                          '&maxDate=' + iso(b) + '&isDateInclusive=true').then(function (r) {
+      r = (Array.isArray(r) ? r : []).slice().sort(function (x, y) { return t0(x) - t0(y); });
+      dayCache[k] = r;
+      return r;
+    });
+  }
+
+  // a faixa chegou perto de uma ponta: junta o dia anterior (dir -1) ou o seguinte (dir 1)
+  function extendDays(dir) {
+    var my = panel;
+    if (!my || my.kind !== 'eps' || !my.items || my.busy) return;
+    var o = dir < 0 ? my.dayMin - 1 : my.dayMax + 1;
+    if (o < -DAYS_BACK || o > DAYS_AHEAD) return;
+    my.busy = true;
+    loadDay(my.ch, o).then(function (progs) {
+      if (panel !== my) return;
+      my.busy = false;
+      if (dir < 0) my.dayMin = o; else my.dayMax = o;
+      // um programa que passa a meia-noite vem nos dois dias: fica só uma vez
+      var first = t0(my.items[0].p), last = t0(my.items[my.items.length - 1].p);
+      var add = progs.filter(function (p) { return dir < 0 ? t0(p) < first : t0(p) > last; })
+                     .map(function (p) { return { ch: my.ch, p: p }; });
+      if (add.length) {
+        var html = add.map(function (it) { return cardHtml('eps', it); }).join('');
+        var strip = $('pm-strip');
+        if (dir < 0) {
+          my.items = add.concat(my.items); my.i += add.length;
+          strip.insertAdjacentHTML('afterbegin', html);
+        } else {
+          my.items = my.items.concat(add);
+          strip.insertAdjacentHTML('beforeend', html);
+        }
+        panelFocus();
+      } else extendDays(dir);   // dia vazio: tenta o seguinte (até ao limite)
+    }, function (e) {
+      if (panel !== my) return;
+      my.busy = false;
+      log('programação de ' + dayLabel(o) + ' falhou: ' + e.message);
+    });
   }
 
   function progAt(ms) {
@@ -251,9 +313,11 @@ window.PlayerMenu = (function () {
     $('pm-panel-head').innerHTML = panelHead(kind);
     $('pm-strip').innerHTML = '<div class="pm-loading">A carregar…</div>';
     $('pm-strip').style.transform = $('pm-strip').style.webkitTransform = '';
+    // Episódios: começa só no dia do ponto que se está a ver; os outros dias entram ao navegar (extendDays)
+    var seen = lastT && lastT.at ? lastT.at.getTime() : Date.now();
+    if (kind === 'eps') { my.ch = ch; my.dayMin = my.dayMax = Math.max(-DAYS_BACK, Math.min(DAYS_AHEAD, dayOffset(seen))); }
     var got = kind === 'eps'
-      ? (sched && sched.key === keyOf(ch) && Date.now() - sched.at < 300000 ? Promise.resolve(sched) : loadSchedule())
-          .then(function (s) { return s ? s.progs.map(function (p) { return { ch: ch, p: p }; }) : []; })
+      ? loadDay(ch, my.dayMin).then(function (progs) { return progs.map(function (p) { return { ch: my.ch, p: p }; }); })
       : channels().then(function (list) {
           var ids = list.map(keyOf).filter(Boolean), now = iso(new Date());
           return window.Api.raw('/schedule/range/contents?channels=' + ids.join(',') + '&minDate=' + now +
@@ -271,7 +335,7 @@ window.PlayerMenu = (function () {
       if (!items.length) { $('pm-strip').innerHTML = '<div class="pm-loading">Sem programação.</div>'; return; }
       my.items = items;
       // foco inicial: o canal a tocar / o programa que se está a ver
-      var now = lastT && lastT.at ? lastT.at.getTime() : Date.now(), i = 0;
+      var now = seen, i = 0;
       items.forEach(function (it, k) {
         if (kind === 'prog' ? (ch && keyOf(it.ch) === keyOf(ch)) : (t0(it.p) <= now && now < t1(it.p))) i = k;
       });
@@ -289,7 +353,8 @@ window.PlayerMenu = (function () {
     if (kind === 'prog') return '<span class="pm-panel-title">Programação</span>' + hint;
     var logo = logoOf(ch);
     return '<span class="pm-panel-ch"><span class="pm-panel-num">' + esc(ch.Position || '') + '</span>' +
-      (logo ? '<img src="' + esc(Util.imgUrl(logo)) + '" alt="">' : '<b>' + esc(ch.Name || '') + '</b>') + '</span>' + hint;
+      (logo ? '<img src="' + esc(Util.imgUrl(logo)) + '" alt="">' : '<b>' + esc(ch.Name || '') + '</b>') +
+      '<span class="pm-panel-day" id="pm-panel-day"></span></span>' + hint;
   }
 
   function cardHtml(kind, it) {
@@ -297,7 +362,9 @@ window.PlayerMenu = (function () {
     var live = p && t0(p) <= now && now < t1(p);
     var past = p && t1(p) <= now;
     var bar = live ? '<span class="pm-card-bar"><i style="width:' + Math.round(100 * (now - t0(p)) / (t1(p) - t0(p))) + '%"></i></span>' : '';
-    var when = p ? (live ? 'Agora, ' : '') + hm(new Date(t0(p))) + ' - ' + hm(new Date(t1(p))) : '';
+    var dayO = p ? dayOffset(t0(p)) : 0;
+    var when = p ? (live ? 'Agora, ' : kind === 'eps' && dayO !== 0 ? dayLabel(dayO) + ', ' : '') +
+                   hm(new Date(t0(p))) + ' - ' + hm(new Date(t1(p))) : '';
     var top = '';
     if (kind === 'prog') {
       var logo = logoOf(it.ch);
@@ -329,6 +396,14 @@ window.PlayerMenu = (function () {
     }
     var off = Math.max(0, (i - 1) * CARD);
     $('pm-strip').style.transform = $('pm-strip').style.webkitTransform = 'translateX(-' + off + 'px)';
+    if (panel.kind === 'eps') {
+      // dia do programa com foco, ao lado do canal
+      var d = $('pm-panel-day'), it = panel.items[i];
+      if (d && it) d.textContent = dayLabel(dayOffset(t0(it.p)));
+      // perto de uma ponta: carrega o dia anterior / seguinte (só esse)
+      if (i < 4) extendDays(-1);
+      else if (i > panel.items.length - 5) extendDays(1);
+    }
   }
 
   function closePanel() {
@@ -349,7 +424,15 @@ window.PlayerMenu = (function () {
     if (t0(p) > now) { UI.toast('Ainda não começou (começa às ' + hm(new Date(t0(p))) + ')'); return; }
     if (t1(p) > now && (!curProg || curProg === p) && lastT && lastT.atLive) { hide(); return; }   // já está no direto
     var oldest = lastT && lastT.startAt ? lastT.startAt.getTime() : now - 7200000;
-    if (t1(p) <= oldest) { UI.toast('Este programa já saiu do recuo (até 2 h para trás)'); return; }
+    if (t1(p) <= oldest) {
+      // fora do recuo de 2 h: como na Guia, vê-se a gravação do programa (se a NOS a tiver)
+      var m = p.Metadata || {};
+      if (!p.ContentId) { UI.toast('Sem gravação disponível para este programa'); return; }
+      log('ver gravação de "' + (m.Title || '') + '" (' + p.ContentId + ')');
+      hide();
+      window.ViewDetail.playProgram(p.ContentId, (it.ch.Name || '') + '  —  ' + (m.Title || ''));
+      return;
+    }
     var r = window.Player.seekToDate(new Date(t0(p)));
     if (r === 'clipped') UI.toast('O início já saiu do recuo (2 h): a ver desde o ponto mais antigo');
     hide();
@@ -554,7 +637,7 @@ window.PlayerMenu = (function () {
     start: function (assetId, title) {
       init();
       asset = assetId; fallbackTitle = title || '';
-      ch = null; sched = null; curProg = null; lastT = null;
+      ch = null; sched = null; curProg = null; lastT = null; dayCache = {};
       closePopup(); closePanel();
       var my = assetId;
       if (assetId) channels().then(function (list) {

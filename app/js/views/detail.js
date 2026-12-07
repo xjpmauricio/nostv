@@ -184,6 +184,16 @@ window.ViewDetail = (function () {
   }
 
   return {
+    // vê já a gravação de um programa (ex. da faixa Episódios do player), sem passar pela página de detalhe
+    playProgram: function (contentId, title) {
+      window.Api.raw(detailLink(contentId)).then(function (d) {
+        var c = d.Content || d, w = canPlay(c), o = c.OfferInContext;
+        if (!w) return UI.toast('Sem gravação disponível para este programa');
+        logPlay(title || '', w, o);
+        play(w.AssetId, title, startOffset(w, o));
+      }, function (err) { UI.toast('Erro: ' + err.message); });
+    },
+
     // abre o detalhe numa subvista (Voltar regressa à lista)
     open: function (contentId, title, link) {
       App.pushView(function (area) { render(area, contentId, title, link || null); });
