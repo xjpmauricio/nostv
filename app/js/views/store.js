@@ -61,9 +61,12 @@ window.ViewStore = (function () {
       var img = poster(n), c = n.Content;
       var title = n.Title || (c && c.Metadata && c.Metadata.Title) || '';
       // (nas listas o IsPlaybackEnabled vem sempre true; o estado real só vem no detalhe)
-      var label = c ? cardPrice(c) : title;
+      // alugado/comprado ("Alugueres e compras"): como na web, ▶ no cartaz e "Expira em 5h" em vez do preço
+      var exp = c && c.PersonalSettings && c.PersonalSettings.Disclaimers && c.PersonalSettings.Disclaimers.Expiration;
+      var label = exp || (c ? cardPrice(c) : title);
       return '<div class="card poster focusable' + (c ? '' : ' folder') + '" data-i="' + i + '">' +
         (img ? '<img src="' + esc(img) + '" alt="">' : '<div class="card-noimg poster-noimg">' + esc(title) + '</div>') +
+        (exp ? '<span class="card-play"></span>' : '') +
         '<span class="poster-label">' + esc(label || title) + '</span></div>';
     }).join('');
   }
@@ -192,10 +195,15 @@ window.ViewStore = (function () {
   function openItem(contentId, title, link) {
     closeModal(true);
     var el = document.createElement('div');
-    el.className = 'modal open';
-    el.innerHTML = '<div class="modal-panel"><div class="loading">A carregar…</div></div>';
+    el.className = 'modal open detail-modal';
+    el.innerHTML = '<div class="modal-panel">' + window.ViewDetail.topBar(title || '') + '<div class="loading">A carregar…</div></div>';
     document.getElementById('screen-main').appendChild(el);
+    var panel = el.querySelector('.modal-panel');
+    // como na web: ao descer, a barra de cima mostra o título
+    panel.addEventListener('scroll', function () { el.classList.toggle('scrolled', panel.scrollTop > 380); });
+    panel.querySelector('.modal-close').addEventListener('click', function () { closeModal(); });
     modal = { el: el, contentId: contentId, title: title, link: link, back: window.Nav.current() };
+    window.Nav.setFocus(panel.querySelector('.modal-close'));
     loadItem();
   }
 
@@ -219,7 +227,7 @@ window.ViewStore = (function () {
       renderItem(panel, d.Content || d, d, focusAct);
     }).catch(function (e) {
       if (modal !== m) return;
-      panel.innerHTML = '<button class="modal-close focusable">✕</button><div class="error">Erro: ' + esc(e.message) + '</div>';
+      panel.innerHTML = window.ViewDetail.topBar(m.title || '') + '<div class="modal-body detail-plain"><div class="error">Erro: ' + esc(e.message) + '</div></div>';
       panel.querySelector('.modal-close').addEventListener('click', function () { closeModal(); });
       window.Nav.setFocus(panel.querySelector('.modal-close'));
     });
@@ -242,13 +250,18 @@ window.ViewStore = (function () {
     var g = (m.GenreDisplayArray || (m.GenreDisplay || '').split('|')).filter(Boolean).slice(0, 3);
     var meta = [g.join(', '), m.RatingDisplay, m.Duration ? m.Duration + ' min' : '', m.ReleaseYear].filter(Boolean).join(' • ');
 
+    // ponto onde ficou: "Continuar a ver", barra de progresso e "Ver do início" (como na web)
+    var lb = (c.PersonalSettings && c.PersonalSettings.LastBookmark) || 0, dur = (m.Duration || 0) * 60;
+    var resume = watch && lb > 30 && (!dur || lb < dur - 120);
     var main = '';
-    if (watch) main += '<button class="btn btn-primary focusable" data-act="watch">▶  Ver</button>';
+    if (watch) main += '<button class="btn btn-primary focusable" data-act="watch">' + (resume ? 'Continuar a ver' : 'Ver') + '</button>';
+    // na web "Alugar" e "Comprar" são botões brancos; com o filme já alugado, "Comprar" fica só com contorno
     buys.forEach(function (a, i) {
-      main += '<button class="btn ' + (watch || i ? '' : 'btn-primary ') + 'focusable" data-act="buy" data-i="' + i + '">' +
+      main += '<button class="btn ' + (watch ? 'btn-outline' : 'btn-primary') + ' focusable" data-act="buy" data-i="' + i + '">' +
         esc((a.Name || 'Alugar') + ' ' + (param(a, 'Price') || '')) + '</button>';
     });
     var round = '';
+    if (resume) round += '<button class="round-btn focusable" data-act="restart"><span class="round-ic">↺</span>Ver do início</button>';
     if (trailer) round += '<button class="round-btn focusable" data-act="trailer"><span class="round-ic">▶</span>Ver trailer</button>';
     if (later) round += '<button class="round-btn focusable" data-act="later"><span class="round-ic">' +
       (later.Action === 'remove_watch_later' ? '✓' : '+') + '</span>' + esc(later.Name || 'Ver mais tarde') + '</button>';
@@ -263,20 +276,23 @@ window.ViewStore = (function () {
     var bg = image(c, 1) || image(c, 38) || image(c, 21);
 
     panel.innerHTML =
-      '<button class="modal-close focusable" data-act="close">✕</button>' +
+      window.ViewDetail.topBar(title) +
       '<div class="modal-hero">' + (bg ? '<img src="' + esc(bg) + '" alt="">' : '') + '<div class="modal-fade"></div>' +
         '<div class="modal-head">' +
           '<h1>' + esc(title) + '</h1>' +
           '<div class="detail-source">' + esc(source) + '</div>' +
+          (resume && dur ? '<div class="modal-prog"><i style="width:' + Math.min(100, Math.round(lb / dur * 100)) + '%"></i></div>' : '') +
           '<div class="modal-main">' + main + '</div>' +
           (round ? '<div class="modal-round">' + round + '</div>' : '') +
         '</div>' +
       '</div>' +
       '<div class="modal-body">' +
-        (m.ImdbRating ? '<span class="detail-imdb">IMDb ' + esc(m.ImdbRating) + '</span>' : '') +
+        (m.ImdbRating ? '<span class="detail-imdb"><b class="imdb-logo">IMDb</b>' + esc(m.ImdbRating) + '</span>' : '') +
         '<div class="detail-meta">' + esc(meta) + '</div>' +
         '<p class="detail-desc">' + esc(m.Description || '') + '</p>' +
         (notes.length ? '<div class="detail-note">' + esc(notes.join('  ·  ')) + '</div>' : '') +
+        '<div class="detail-avail"></div>' +
+        '<div class="detail-more"></div>' +
       '</div>';
 
     function on(act, fn) {
@@ -285,11 +301,16 @@ window.ViewStore = (function () {
       });
     }
     on('close', function () { closeModal(); });
-    on('watch', function () {
+    // como no detalhe: retoma onde se parou e guarda o ponto para "Continuar a ver"
+    function startWatch(from) {
       var w = props(watch);
       closeModal();
-      App.openContent(w.AssetId, title);
-    });
+      if (from) UI.toast('A continuar de ' + Math.floor(from / 60) + ' min');
+      var link = watch.Links && watch.Links.BookmarkSubmitLink;
+      App.openContent(w.AssetId, title, from, link ? { bookmark: link } : null);
+    }
+    on('watch', function () { startWatch(resume ? lb : 0); });
+    on('restart', function () { startWatch(0); });
     on('trailer', function () { closeModal(); App.openContent(props(trailer).AssetId, title + ' — trailer'); });
     on('buy', function (b) { askPin(panel, buys[+b.getAttribute('data-i')], title); });
     on('later', function (b) {
@@ -299,6 +320,11 @@ window.ViewStore = (function () {
         loadItem('later');
       }, function (e) { b.disabled = false; UI.toast('Não foi possível: ' + errText(e)); });
     });
+
+    window.ViewDetail.topOnFocus(panel);
+    // separadores Elenco / Relacionados (e "Disponível em", se houver), como na web
+    var grid = c.GridItemsLink || d.GridItemsLink;
+    if (grid) window.ViewDetail.loadMore(panel.querySelector('.detail-more'), grid, panel.querySelector('.detail-avail'), c, title);
 
     var first = (focusAct && panel.querySelector('[data-act=' + focusAct + ']')) ||
                 panel.querySelector('.modal-main .focusable') || panel.querySelector('.modal-round .focusable') ||
@@ -333,6 +359,7 @@ window.ViewStore = (function () {
       '<div class="pin-keys">' + keys + '</div>' +
       '<button class="btn focusable pin-cancel">Cancelar</button>';
     panel.innerHTML = '';
+    panel.scrollTop = 0;
     panel.appendChild(box);
     modal.pin = { code: '', busy: false, act: act, box: box, title: title };
     Array.prototype.forEach.call(box.querySelectorAll('.pin-key'), function (k) {
@@ -394,6 +421,8 @@ window.ViewStore = (function () {
     openItem: openItem,
     homeRail: homeRail,
     isModalOpen: function () { return !!modal; },
+    close: function (silent) { return closeModal(silent); },
+    backEl: function () { return modal && modal.back; },
     // Voltar: no PIN volta à janela; na janela fecha-a
     back: function () {
       if (!modal) return false;

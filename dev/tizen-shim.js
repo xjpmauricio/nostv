@@ -81,7 +81,9 @@
       { name: 'SIC', schedule: [
         { id: 'p3', start: Date.now(), title: 'Novela' } ] }
     ]},
-    profiles: { profiles: [ { id: 'prof1', accountId: 'acc1', name: 'Principal' } ] },
+    // ProfileId/Nickname/IsPinProtected como na API real (permite testar o PIN do perfil no PC)
+    profiles: { profiles: [ { id: 'prof1', ProfileId: 'prof1', accountId: 'acc1', name: 'Principal',
+                              Nickname: 'Principal', IsPinProtected: true } ] },
     playback: { videopath: 'mock://stream.mpd', license: { customData: 'mock' } }
   };
   window.fetch = function (url, opts) {

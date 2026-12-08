@@ -74,6 +74,24 @@ body.modal-open #video { z-index: 0 !important; }
 .side-row.focused small { color: #0a0a0f; }
 .side-note { min-height: 70px; font-size: 22px; color: #f5c542; line-height: 30px; }
 .side-ver { position: absolute; left: 60px; bottom: 40px; font-size: 20px; color: #778; }
+/* botão de ajuda (?) dos PINs, ao lado da linha do PIN e no título do teclado */
+.side-pinline { position: relative; padding-right: 92px; }
+.side-pinline .help-btn { position: absolute; right: 0; top: 50%; margin-top: -36px; }
+.help-btn { display: inline-block; vertical-align: middle; width: 72px; height: 72px; border-radius: 36px; border: 0; padding: 0;
+  background: #22222e; color: #fff; font-size: 36px; font-weight: bold; }
+.side-pin h2 .help-btn { width: 56px; height: 56px; font-size: 30px; margin: -8px 0 0 18px; }
+.help-btn.focusable.focused { outline: none; background: #8bc53f; color: #0a0a0f; }
+/* janela de ajuda dos PINs (centrada, como a de sair) */
+.help-modal { z-index: 30; }
+.help-modal .help-panel { position: absolute; left: 50%; top: 50%; width: 1100px; margin: -390px 0 0 -550px;
+  background: #15151f; border-radius: 24px; padding: 50px 60px; text-align: left; }
+.help-panel h1 { font-size: 46px; margin-bottom: 30px; }
+.help-item { background: #22222e; border-radius: 14px; padding: 20px 28px; margin-bottom: 16px; }
+.help-item h2 { font-size: 30px; margin-bottom: 8px; }
+.help-item h2 span { float: right; font-size: 26px; font-weight: normal; color: #8bc53f; }
+.help-item p { font-size: 24px; line-height: 34px; color: #cdd; }
+.help-note { font-size: 22px; color: #aab; margin: 10px 0 30px; }
+.help-panel .btn { font-size: 30px; padding: 16px 0; width: 260px; }
 
 #content-area { position: absolute; top: 110px; left: 0; right: 0; bottom: 0; overflow: hidden; padding: 30px 60px; }
 
@@ -81,6 +99,19 @@ body.modal-open #video { z-index: 0 !important; }
 .rail { margin-bottom: 44px; height: 300px; }
 .rail h2 { font-size: 34px; margin-bottom: 18px; }
 .rail-items { white-space: nowrap; overflow: hidden; height: 250px; }
+/* fila vazia (ex. "Gravações" sem gravações): só a mensagem da NOS */
+.rail.is-empty, .rail-items.is-empty { height: auto; }
+/* como na app web: cartões vazios lado a lado, o 1.º com barra azul à esquerda, a desvanecer para a direita */
+.rail-empty { position: relative; height: 170px; white-space: nowrap; }
+.rail-empty i { display: inline-block; vertical-align: top; width: 300px; height: 170px; margin-right: 4px; border-radius: 10px;
+  background: #24242d; background: -webkit-linear-gradient(top, #282831, #1d1d25); background: linear-gradient(#282831, #1d1d25); }
+.rail-empty i:first-child { border-left: 6px solid #5a5ad6; width: 294px; border-radius: 6px 10px 10px 6px; }
+.rail-empty i:nth-child(2) { opacity: .75; }
+.rail-empty i:nth-child(3) { opacity: .4; }
+.rail-empty-msg { position: absolute; left: 40px; top: 0; height: 170px; width: 860px; white-space: normal;
+  display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; font-size: 26px; line-height: 34px; color: #9c9ca8; }
+.rail-empty-ic { -webkit-flex: none; flex: none; width: 34px; height: 34px; line-height: 30px; margin-right: 20px; border: 3px solid #c8c8d0;
+  border-radius: 20px; text-align: center; font: bold 20px/30px Georgia, serif; color: #c8c8d0; box-sizing: border-box; }
 .card { display: inline-block; vertical-align: top; width: 300px; margin-right: 22px; background: #15151f;
   border-radius: 14px; overflow: hidden; white-space: normal; }
 .card img, .card-noimg { width: 300px; height: 170px; display: block; background: #222; object-fit: cover; }
@@ -89,6 +120,22 @@ body.modal-open #video { z-index: 0 !important; }
 .card-t { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card-t.two { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; max-height: 52px; }
 .card-sub { display: block; font-size: 20px; color: #9aa; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* imagem do card com extras por cima, como na app web */
+.card-pic { position: relative; display: block; }
+.card { position: relative; }
+/* logótipo do canal (programa a dar agora): ao centro, sobre a imagem escurecida */
+.card-logo { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,.35); text-align: center; }
+.card .card-logo img { display: inline-block; width: auto; height: auto; max-width: 150px; max-height: 70px; margin-top: 50px;
+  background: transparent; object-fit: contain; }
+/* ▶ em baixo à esquerda: conteúdo que se pode ver já */
+.card-play { position: absolute; left: 14px; bottom: 14px; width: 0; height: 0;
+  border-style: solid; border-width: 11px 0 11px 18px; border-color: transparent transparent transparent #fff;
+  -webkit-filter: drop-shadow(0 1px 3px rgba(0,0,0,.8)); filter: drop-shadow(0 1px 3px rgba(0,0,0,.8)); }
+.card.poster .card-play { bottom: auto; top: 316px; }
+/* barra de progresso em baixo da imagem (direto: tempo passado; a pedido: onde se parou) */
+.card-prog { position: absolute; left: 14px; right: 14px; bottom: 10px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.35); }
+.card-prog i { display: block; height: 5px; border-radius: 3px; background: #fff; }
+.card-play + .card-prog { left: 44px; }
 
 /* Canais (página como a da app web: player pequeno à esquerda, lista à direita) */
 .ch-page { position: absolute; top: 30px; left: 60px; right: 60px; bottom: 0; }
@@ -204,10 +251,10 @@ body.modal-open #video { z-index: 0 !important; }
 
 /* janela de um filme (como a da app web) */
 .modal { position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 20; background: rgba(0,0,0,.72); }
-.modal-panel { position: absolute; left: 260px; right: 260px; top: 50px; bottom: 50px; background: #15151f;
-  border-radius: 20px; overflow: hidden; }
-.modal-hero { position: relative; height: 620px; overflow: hidden; }
-.modal-hero img { width: 100%; height: 620px; object-fit: cover; display: block; }
+.modal-panel { position: absolute; left: 50%; width: 1040px; margin-left: -520px; top: 96px; bottom: 0; background: #15151f;
+  border-radius: 20px 20px 0 0; overflow: hidden; }
+.modal-hero { position: relative; height: 580px; overflow: hidden; }
+.modal-hero img { width: 100%; height: 580px; object-fit: cover; display: block; }
 .modal-fade { position: absolute; top: 0; left: 0; right: 0; bottom: 0;
   background: -webkit-linear-gradient(top, rgba(21,21,31,0) 30%, #15151f 100%); background: linear-gradient(rgba(21,21,31,0) 30%, #15151f 100%); }
 .modal-head { position: absolute; left: 50px; right: 50px; bottom: 20px; }
@@ -248,6 +295,34 @@ body.modal-open #video { z-index: 0 !important; }
 .side-pin .pin-key.wide { width: 176px; }
 .pin-key.focusable.focused { outline: none; background: #8bc53f; color: #0a0a0f; }
 
+/* Detalhe numa janela (como a app web): ✕ sempre à vista; ao descer, barra com o título */
+.detail-modal .modal-panel { overflow-y: auto; }
+.detail-modal .modal-panel::-webkit-scrollbar { display: none; }
+.modal-top { position: -webkit-sticky; position: sticky; top: 0; height: 96px; margin-bottom: -96px; z-index: 3; }
+.modal-top-t { position: absolute; left: 40px; right: 120px; top: 28px; font-size: 30px; font-weight: bold; opacity: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.detail-modal.scrolled .modal-top { background: #1d1d27; box-shadow: 0 4px 14px rgba(0,0,0,.5); }
+.detail-modal.scrolled .modal-top-t { opacity: 1; }
+.detail-modal .modal-close { top: 16px; }
+.modal-prog { width: 280px; height: 5px; margin: -10px 0 24px; border-radius: 3px; background: rgba(255,255,255,.3); overflow: hidden; }
+.modal-prog i { display: block; height: 100%; background: #fff; }
+.detail-modal .detail-sub { margin-bottom: 4px; }
+.detail-modal .detail-source { color: #fff; }
+.detail-modal .detail-desc { max-height: none; }
+.detail-modal .detail-meta { color: #fff; font-weight: bold; }
+.detail-modal .avail-box { width: auto; }
+.detail-plain { padding-top: 90px; }
+.detail-plain h1 { font-size: 52px; }
+/* dentro da janela as grelhas são de 4 (Elenco) */
+.detail-modal .card-grid .card { width: 215px; margin-right: 20px; }
+.detail-modal .card-grid .card:nth-child(4n) { margin-right: 0; }
+.detail-modal .person-pic { width: 215px; height: 124px; }
+.detail-modal .card.person .person-pic img { height: 124px; }
+.detail-modal .person-none { line-height: 124px; }
+.detail-modal .card.person .card-title { font-size: 22px; }
+.imdb-logo { display: inline-block; background: #f5c518; color: #000; font-weight: 900; padding: 0 6px; border-radius: 4px;
+  margin-right: 8px; font-size: 20px; line-height: 28px; }
+
 /* Detalhe */
 .detail { position: relative; min-height: 900px; }
 .detail-bg { position: absolute; top: -30px; right: -60px; width: 1240px; height: 700px; overflow: hidden; }
@@ -264,12 +339,52 @@ body.modal-open #video { z-index: 0 !important; }
 .detail-buttons { margin-bottom: 34px; min-height: 10px; }
 .detail-buttons .btn { margin: 0 20px 0 0; font-size: 28px; padding: 16px 50px; }
 .btn-primary { background: #fff; color: #0a0a0f; font-weight: bold; }
-.btn.focusable.focused { background: #8bc53f; color: #0a0a0f; outline: none; }
+.btn-outline { background: transparent; color: #fff; font-weight: bold; box-shadow: inset 0 0 0 2px #fff; }
+.btn.focusable.focused { background: #8bc53f; color: #0a0a0f; outline: none; box-shadow: none; }
 .detail-imdb { font-size: 24px; font-weight: bold; margin-bottom: 8px; }
 .detail-meta { font-size: 24px; color: #cdd; margin-bottom: 18px; }
 .detail-desc { font-size: 26px; line-height: 36px; color: #dde; max-height: 180px; overflow: hidden; }
 .detail-note { margin-top: 20px; font-size: 24px; color: #f5c542; }
 .detail-episodes { position: relative; z-index: 1; margin-top: 40px; }
+/* "Disponível em" + "Ver mais" (como na app web) */
+.detail-avail h2 { font-size: 32px; margin: 30px 0 14px; }
+.avail-box { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; width: 860px;
+  border: 2px solid #33333f; border-radius: 14px; background: #191922; padding: 18px 24px; }
+.avail-logo { margin-right: 34px; font-size: 26px; }
+.avail-logo img { max-height: 40px; max-width: 150px; display: block; }
+.avail-extra { background: #2a2a36; border-radius: 8px; padding: 4px 12px; font-size: 22px; font-weight: bold; }
+button.avail-box { color: #fff; text-align: left; font: inherit; }
+.avail-link { margin-left: auto; text-decoration: underline; font-size: 26px; padding: 10px 0 10px 20px; }
+.avail-box.focusable.focused { outline: none; border-color: #8bc53f; background: #8bc53f; color: #0a0a0f; }
+.avail-box.focused .avail-extra { background: rgba(0,0,0,.2); }
+/* painel lateral "Disponível em" */
+.ways-modal .side-panel h2 { font-size: 30px; margin: 10px 0 18px; }
+.ways-row { display: -webkit-flex; display: flex; -webkit-align-items: stretch; align-items: stretch; width: 100%; padding: 0; margin-bottom: 14px;
+  border: 0; border-radius: 12px; background: #22222e; color: #fff; text-align: left; overflow: hidden; font-size: 24px; }
+.ways-logo { width: 170px; background: #1a1a22; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center;
+  -webkit-justify-content: center; justify-content: center; padding: 14px; }
+.ways-logo img { max-width: 140px; max-height: 50px; }
+.ways-info { -webkit-flex: 1; flex: 1; padding: 22px 20px; }
+.ways-info small { display: block; font-size: 22px; color: #aab; margin-top: 4px; }
+.ways-act { padding: 22px 24px; color: #c4dc3c; font-weight: bold; -webkit-align-self: center; align-self: center; }
+.ways-row.off .ways-act { color: #778; }
+.ways-row.focusable.focused { outline: none; background: #8bc53f; color: #0a0a0f; }
+.ways-row.focused .ways-act, .ways-row.focused small { color: #0a0a0f; }
+/* tabs Elenco / Relacionados (como na app web) */
+.detail-more { position: relative; z-index: 1; margin-top: 40px; }
+.more-tabs { margin: 0 0 26px; }
+.card.person { background: transparent; }
+.person-pic { position: relative; display: block; width: 300px; height: 170px; overflow: hidden; border-radius: 12px; background: #222; }
+.person-blur { position: absolute; top: -20px; left: -20px; right: -20px; bottom: -20px; background-size: cover; background-position: center;
+  -webkit-filter: blur(14px) brightness(.8); filter: blur(14px) brightness(.8); }
+.card.person .person-pic img { position: relative; width: auto; height: 170px; margin: 0 auto; background: transparent; object-fit: contain; }
+.person-none { display: block; line-height: 170px; text-align: center; font-size: 70px; color: #667; }
+.card.person .card-title { height: auto; padding: 10px 2px; font-size: 24px; font-weight: bold; }
+/* página de uma pessoa */
+.person-head { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; margin: 20px 0 40px; }
+.person-head img { width: 180px; height: 180px; border-radius: 90px; object-fit: cover; margin-right: 40px; }
+.person-head h1 { font-size: 56px; margin-bottom: 10px; }
+.person-body h2 { font-size: 34px; margin-bottom: 18px; }
 .detail-episodes h2 { font-size: 34px; margin-bottom: 18px; }
 .season-tabs { margin: 0 0 20px; }
 

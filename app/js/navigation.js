@@ -7,8 +7,10 @@ window.Nav = (function () {
   var current = null;
 
   function focusables() {
-    // com uma janela aberta (ex.: filme do Videoclube) o foco fica dentro dela
-    var modal = document.querySelector('.screen.active .modal.open');
+    // com uma janela aberta (ex.: filme do Videoclube) o foco fica dentro dela;
+    // com várias (ex.: ajuda dos PINs por cima das definições) conta a última, a de cima
+    var open = document.querySelectorAll('.screen.active .modal.open');
+    var modal = open.length ? open[open.length - 1] : null;
     return Array.prototype.slice.call((modal || document).querySelectorAll(modal ? '.focusable' : '.screen.active .focusable'))
       .filter(function (el) { return el.offsetParent !== null; });
   }
@@ -23,6 +25,13 @@ window.Nav = (function () {
     // Tizen 4 (~Chrome 56) não suporta as opções de scrollIntoView; com "false" alinha em baixo,
     // o que mantém o menu do topo visível ao descer.
     try { if (el.scrollIntoView) el.scrollIntoView(false); } catch (e) {}
+    // filas vazias no fim do Início (ex. "Pessoas que segue") não têm nada focável: ao chegar à
+    // última fila com cards, mostra também essas, senão nunca entravam no ecrã
+    try {
+      var rail = el.closest && el.closest('.rail'), n = rail && rail.nextElementSibling, last = null;
+      while (n && /\bis-empty\b/.test(n.className)) { last = n; n = n.nextElementSibling; }
+      if (last && !n) last.scrollIntoView(false);
+    } catch (e) {}
     // avisa o elemento de que recebeu o foco (ex.: lista de canais muda o canal do player)
     if (el._onNavFocus) try { el._onNavFocus(); } catch (e) { console.warn('[nav]', e.message); }
   }

@@ -296,6 +296,7 @@ window.Player = (function () {
       var e = ev.detail || {};
       if (!alive()) return;   // leitor de um canal já abandonado: não é erro para mostrar
       log('erro shaka ' + e.code + ' (cat ' + e.category + ') ' + JSON.stringify(e.data || []).substr(0, 200));
+      bookmarkNow('erro do leitor');
       cover(false);
       UI.toast('Erro de reprodução (' + e.code + ')');
     });
@@ -399,8 +400,41 @@ window.Player = (function () {
       function (err) { log('prepare falhou: ' + err); UI.toast('Falha ao preparar: ' + err); });
   }
 
+  // ---------- ponto de visualização ("Continuar a ver"), como a app web ----------
+  // POST <BookmarkSubmitLink da ação "watch"> { Bookmark: <segundos> }. A web envia ao pausar, 5 s depois
+  // de avançar/recuar, em erro do leitor e ao sair do leitor; só se a posição mudou e for > 0.
+  // Só conteúdos a pedido com esse link (filmes, gravações, programas já emitidos); nunca o direto.
+  var bm = null;   // { link, sent, timer }
+  var lastSave = Promise.resolve();
+  function position() {
+    if (shakaPlayer) { try { return shakaPlayer.isLive() ? 0 : video().currentTime; } catch (e) { return 0; } }
+    if (av) { try { return av.getCurrentTime() / 1000; } catch (e) { return 0; } }
+    return 0;
+  }
+  function bookmarkNow(why) {
+    if (!bm) return Promise.resolve();
+    clearTimeout(bm.timer); bm.timer = null;
+    var s = Math.floor(position());
+    if (!(s > 0) || s === bm.sent) return Promise.resolve();
+    var b = bm; b.sent = s;
+    log('ponto de visualização ' + s + ' s (' + why + ')');
+    return window.Api.raw(b.link, { method: 'POST', body: { Bookmark: s } }).then(null, function (e) {
+      if (b.sent === s) b.sent = null;   // volta a tentar na próxima ocasião
+      log('ponto de visualização falhou: ' + e.message);
+    });
+  }
+  function bookmarkSoon() {   // avançar/recuar: espera 5 s sem mexer (como a web), para não mandar um por salto
+    if (!bm) return;
+    clearTimeout(bm.timer);
+    bm.timer = setTimeout(function () { bookmarkNow('salto'); }, 5000);
+  }
+  function onVideoPause() { if (cur && video().style.display !== 'none') bookmarkNow('pausa'); }
+  function onVideoSeeked() { bookmarkSoon(); }
+  // Home do comando / outra app à frente: guarda já
+  document.addEventListener('visibilitychange', function () { if (document.hidden) bookmarkNow('app escondida'); });
+
   // app fechada/reinstalada a meio de um canal: fechar a sessão Nagra (não ocupar o limite da conta)
-  function onUnload() { if (cur && cur.sessionToken) ssmTeardown(cur.sessionToken, true); }
+  function onUnload() { bookmarkNow('app fechada'); if (cur && cur.sessionToken) ssmTeardown(cur.sessionToken, true); }
   window.addEventListener('beforeunload', onUnload);
   window.addEventListener('pagehide', onUnload);
 
@@ -409,7 +443,8 @@ window.Player = (function () {
 
     // assetId de um canal, ex. "EPGC419"
     // startTime (opcional): segundos onde começar um conteúdo a pedido (ex. gravação: saltar a margem inicial)
-    playAsset: function (assetId, startTime) {
+    // opts.bookmark (opcional): BookmarkSubmitLink da ação "watch" — guarda o ponto para "Continuar a ver"
+    playAsset: function (assetId, startTime, opts) {
       // o mesmo canal ficou "estacionado" há pouco (saiu-se do player): retoma sem reabrir
       // (sem novo path, sessão Nagra, licença nem manifesto)
       if (parked && assetId === asset && !startTime && shakaPlayer && cur) {
@@ -425,6 +460,12 @@ window.Player = (function () {
       }
       Player.stop();
       dbg = [];
+      if (opts && opts.bookmark) {
+        bm = { link: opts.bookmark, sent: Math.floor(startTime || 0) || null, timer: null };
+        var vv = video();
+        vv.removeEventListener('pause', onVideoPause); vv.addEventListener('pause', onVideoPause);
+        vv.removeEventListener('seeked', onVideoSeeked); vv.addEventListener('seeked', onVideoSeeked);
+      }
       // página de desenvolvimento no PC: sem Widevine o vídeo nunca toca, e cada tentativa
       // abriria uma sessão Nagra que ocupava o limite da conta (a TV deixava de conseguir tocar)
       if (window.NOSTV_DEV_NO_PLAYBACK) {
@@ -529,6 +570,9 @@ window.Player = (function () {
       if (av) try { r ? av.setDisplayRect(r.left, r.top, r.width, r.height) : av.setDisplayRect(0, 0, 1920, 1080); } catch (e) {}
     },
 
+    // promessa do último envio do ponto (ao sair da app, esperar por ele antes de fechar)
+    bookmarkSaved: function () { return lastSave; },
+
     // há um canal a tocar (ou a abrir)?
     isActive: function () { return !!cur; },
 
@@ -551,6 +595,7 @@ window.Player = (function () {
     // ao mesmo canal nesse tempo retoma-se (playAsset), senão fecha-se como no stop()
     park: function () {
       if (!shakaPlayer || !cur) return Player.stop();   // AVPlay ou nada a tocar: fecha já
+      bookmarkNow('saída do leitor');
       clearTimeout(parked);
       cover(false);
       clearInterval(tlTimer); tlTimer = null;
@@ -565,6 +610,9 @@ window.Player = (function () {
 
     // nunca bloqueia o regresso ao menu: cada passo isolado
     stop: function () {
+      var saved = bookmarkNow('saída do leitor');   // lê a posição antes de destruir o leitor
+      if (bm) { clearTimeout(bm.timer); bm = null; }
+      lastSave = saved;
       clearTimeout(parked); parked = null;
       var c = cur; cur = null; asset = null; gen++;
       cover(false);

@@ -215,7 +215,14 @@ window.App = (function () {
       }
       console.log('[app] saída confirmada');
       try { window.Player.stop(); } catch (x) {}   // fecha a sessão Nagra antes de sair
-      try { tizen.application.getCurrentApplication().exit(); } catch (x) { close(); }
+      // espera (até 1,5 s) que o ponto de visualização chegue à NOS antes de fechar a app
+      var done = false;
+      function quit() {
+        if (done) return; done = true;
+        try { tizen.application.getCurrentApplication().exit(); } catch (x) { close(); }
+      }
+      window.Player.bookmarkSaved().then(quit, quit);
+      setTimeout(quit, 1500);
     });
     window.Nav.setFocus(el.querySelector('[data-act="exit"]'));
   }
@@ -223,23 +230,75 @@ window.App = (function () {
   // ---------- PIN do perfil (o mesmo da app web: protege conteúdos e alugueres) ----------
   //   POST /profiles/<id>/validatePin {Code}            -> confirma o PIN atual
   //   PUT  /profiles/<id>/changePin   {Code?, NewCode}  -> define (sem Code) ou muda o PIN
+  //   PUT  /profiles/<id>/changePin   {Code}            -> desliga o PIN (a app web só manda
+  //        NewCode se não estiver vazio; confirmamos depois relendo o perfil)
   // A NOS nunca devolve o PIN: só se valida ou muda. O PIN nunca vai para o registo.
   var PIN_LEN = 4;
   function pinState() { return profile && profile.IsPinProtected ? 'ativo' : 'desligado'; }
 
-  function profilePin(panel, done) {
+  // relê o perfil na API para saber se o PIN ficou mesmo ativo/desligado
+  function reloadProfile() {
+    return window.Api.profiles().then(function (p) {
+      var list = Array.isArray(p) ? p : (p && (p.profiles || p.items)) || [];
+      var pid = profile && profile.ProfileId;
+      for (var i = 0; i < list.length; i++) if (list[i].ProfileId === pid) { profile = list[i]; break; }
+      return profile;
+    });
+  }
+
+  // ---------- Ajuda (?) : os vários PINs da NOS e os valores de origem ----------
+  // Fecha como as outras janelas da app: botão "Fechar" ou Voltar. Enquanto está aberta,
+  // os números do comando não escrevem no PIN que estiver por baixo.
+  var PIN_HELP = [
+    { t: 'PIN do perfil', v: 'Sem valor de origem',
+      d: 'Impede que outras pessoas entrem neste perfil e vejam o que é teu (continuar a ver, recomendações, favoritos). ' +
+         'É opcional e és tu que o escolhes. Defines, mudas ou desligas aqui, nas definições, ou em login.nos.pt.' },
+    { t: 'PIN de compra', v: 'Valor de origem: 5555',
+      d: 'Pedido para alugar ou comprar filmes e séries no Videoclube. Muda-se na Área de Cliente NOS (login.nos.pt).' },
+    { t: 'PIN de controlo parental', v: 'Valor de origem: 0000',
+      d: 'Bloqueia conteúdos por classificação etária. Muda-se em login.nos.pt, em "PIN Controlo Parental".' }
+  ];
+  function pinHelp() {
+    var back = window.Nav.current();
+    var prevClose = App._closeSide, prevKey = App._pinKey;
+    var el = document.createElement('div');
+    el.className = 'modal open help-modal';
+    var html = '<div class="help-panel"><h1>PINs da NOS</h1>';
+    PIN_HELP.forEach(function (p) {
+      html += '<div class="help-item"><h2>' + Util.esc(p.t) + '<span>' + Util.esc(p.v) + '</span></h2>' +
+              '<p>' + Util.esc(p.d) + '</p></div>';
+    });
+    html += '<div class="help-note">Se mudaste algum destes PINs, vale o teu e não o de origem.</div>' +
+            '<button class="btn focusable" data-act="close">Fechar</button></div>';
+    el.innerHTML = html;
+    document.getElementById('screen-main').appendChild(el);
+    function close() {
+      if (el.parentNode) el.parentNode.removeChild(el);
+      App._closeSide = prevClose; App._pinKey = prevKey;
+      if (back && document.body.contains(back)) window.Nav.setFocus(back); else window.Nav.refresh();
+    }
+    App._closeSide = close; App._pinKey = null;
+    el.querySelector('[data-act=close]').addEventListener('click', close);
+    window.Nav.setFocus(el.querySelector('[data-act=close]'));
+  }
+  function helpBtn() { return '<button class="help-btn focusable" data-act="help" aria-label="Ajuda sobre os PINs">?</button>'; }
+
+  // mode: 'set' (definir/mudar) ou 'off' (desligar)
+  function profilePin(panel, done, mode) {
     var pid = profile && profile.ProfileId;
     if (!pid) { UI.toast('Perfil desconhecido: não é possível mudar o PIN.'); return; }
     var has = !!profile.IsPinProtected;
+    var off = mode === 'off' && has;
     var st = { step: has ? 'cur' : 'new', code: '', cur: null, fresh: null, busy: false };
-    var ASK = { cur: 'Introduz o PIN atual', 'new': 'Escolhe o novo PIN (' + PIN_LEN + ' dígitos)', rep: 'Repete o novo PIN' };
+    var ASK = { cur: off ? 'Introduz o PIN atual para o desligar' : 'Introduz o PIN atual',
+                'new': 'Escolhe o novo PIN (' + PIN_LEN + ' dígitos)', rep: 'Repete o novo PIN' };
     var keys = '';
     for (var i = 1; i <= 9; i++) keys += '<button class="pin-key focusable" data-n="' + i + '">' + i + '</button>';
     keys += '<button class="pin-key focusable" data-n="0">0</button><button class="pin-key wide focusable" data-n="del">⌫</button>';
     panel.innerHTML =
       '<div class="pin-box side-pin">' +
-        '<h2>' + (has ? 'Mudar PIN do perfil' : 'Definir PIN do perfil') + '</h2>' +
-        '<div class="pin-what">Protege conteúdos para adultos e alugueres</div>' +
+        '<h2>' + (off ? 'Desligar PIN do perfil' : has ? 'Mudar PIN do perfil' : 'Definir PIN do perfil') + helpBtn() + '</h2>' +
+        '<div class="pin-what">Impede que outros entrem neste perfil</div>' +
         '<div class="pin-ask"></div>' +
         '<div class="pin-dots">' + new Array(PIN_LEN + 1).join('<i></i>') + '</div>' +
         '<div class="pin-msg"></div>' +
@@ -268,7 +327,9 @@ window.App = (function () {
         window.Api.raw('/profiles/' + encodeURIComponent(pid) + '/validatePin', { method: 'POST', body: { Code: code } }).then(function (ok) {
           st.busy = false;
           if (ok === false) { draw(); msg('PIN incorreto. Tenta outra vez.'); return; }
-          st.cur = code; st.step = 'new'; draw(); msg('');
+          st.cur = code;
+          if (off) { disable(); return; }
+          st.step = 'new'; draw(); msg('');
         }, function (e) {
           st.busy = false; draw();
           msg(e.status && e.status < 500 ? 'PIN incorreto. Tenta outra vez.' : 'Erro: ' + e.message);
@@ -293,10 +354,34 @@ window.App = (function () {
         });
       }
     }
+    // desligar: changePin só com o PIN atual (sem NewCode), depois confirma no perfil
+    function disable() {
+      st.busy = true; msg('A desligar…', true);
+      window.Api.raw('/profiles/' + encodeURIComponent(pid) + '/changePin', { method: 'PUT', body: { Code: st.cur } })
+        .then(reloadProfile)
+        .then(function (p) {
+          if (p && p.IsPinProtected) {
+            console.warn('[perfil] PIN continua ativo após pedido para desligar');
+            st.busy = false; st.cur = null; draw();
+            msg('A NOS não aceitou desligar o PIN.');
+            return;
+          }
+          console.log('[perfil] PIN desligado');
+          if (p) p.IsPinProtected = false;
+          UI.toast('PIN do perfil desligado.');
+          finish();
+        }, function (e) {
+          console.warn('[perfil] PIN não desligado: ' + e.message);
+          st.busy = false; st.cur = null; draw();
+          var info = e.info && (e.info.Message || e.info.Title);
+          msg('Não foi possível desligar o PIN' + (info ? ': ' + info : '') + '.');
+        });
+    }
     Array.prototype.forEach.call(panel.querySelectorAll('.pin-key'), function (k) {
       k.addEventListener('click', function () { key(k.getAttribute('data-n')); });
     });
     panel.querySelector('.pin-cancel').addEventListener('click', finish);
+    panel.querySelector('[data-act=help]').addEventListener('click', pinHelp);
     App._pinKey = key;            // números do comando
     App._closeSide = finish;      // Voltar: sai do PIN e volta às definições
     draw();
@@ -319,8 +404,12 @@ window.App = (function () {
           '<div class="side-nick">' + Util.esc(nick) + '</div>' +
         '</div>' +
         '<button class="side-row focusable" data-act="close"><small>Voltar</small>Fechar definições</button>' +
-        '<button class="side-row focusable" data-act="pin"><small>PIN do perfil · ' + pinState() + '</small>' +
-          (profile && profile.IsPinProtected ? 'Mudar PIN' : 'Definir PIN') + '</button>' +
+        '<div class="side-pinline">' +
+          '<button class="side-row focusable" data-act="pin"><small>PIN do perfil · ' + pinState() + '</small>' +
+            (profile && profile.IsPinProtected ? 'Mudar PIN' : 'Definir PIN') + '</button>' + helpBtn() +
+        '</div>' +
+        (profile && profile.IsPinProtected
+          ? '<button class="side-row focusable" data-act="pinoff"><small>PIN do perfil</small>Desligar PIN</button>' : '') +
         '<button class="side-row focusable" data-act="logout"><small>Sessão NOS</small>Terminar sessão</button>' +
         '<div class="side-note"></div>' +
         '<div class="side-ver">NOS TV para Samsung' + (ver ? ' · ' + Util.esc(ver) : '') + '</div>' +
@@ -333,14 +422,18 @@ window.App = (function () {
     }
     App._closeSide = close;
     var confirm = false;
-    el.querySelector('[data-act=pin]').addEventListener('click', function () {
-      // o fluxo do PIN ocupa o painel; Voltar ou Cancelar regressam às definições (já atualizadas)
+    // o fluxo do PIN ocupa o painel; Voltar ou Cancelar regressam às definições (já atualizadas)
+    function pinFlow(mode) {
       profilePin(el.querySelector('.side-panel'), function () {
         if (el.parentNode) el.parentNode.removeChild(el);
         App._closeSide = null;
         openProfile(back);
-      });
-    });
+      }, mode);
+    }
+    el.querySelector('[data-act=pin]').addEventListener('click', function () { pinFlow('set'); });
+    var offBtn = el.querySelector('[data-act=pinoff]');
+    if (offBtn) offBtn.addEventListener('click', function () { pinFlow('off'); });
+    el.querySelector('[data-act=help]').addEventListener('click', pinHelp);
     el.querySelector('[data-act=close]').addEventListener('click', close);    el.querySelector('[data-act=logout]').addEventListener('click', function () {
       // pede confirmação: depois disto a TV só volta a entrar com o Login.cmd + Instalar no PC
       if (!confirm) {
@@ -572,7 +665,7 @@ window.App = (function () {
         // (o mesmo no Videoclube, nos cartazes e separadores; nunca com a janela de um filme aberta)
         if ((currentView === 'home' || currentView === 'store') && !viewStack.length && window.Nav.current() === cur &&
             cur && (cur.classList.contains('card') || cur.classList.contains('subtab')) &&
-            !window.ViewStore.isModalOpen()) {
+            !window.ViewStore.isModalOpen() && !window.ViewDetail.isOpen()) {
           var homeTab = document.querySelector('.menu-item.active');
           if (homeTab) window.Nav.setFocus(homeTab);
         }
@@ -687,13 +780,14 @@ window.App = (function () {
 
     // assetId de um canal (ex. "EPGC419")
     // startTime: segundos desde o início do conteúdo onde começar (gravações: hora oficial do programa)
-    openContent: function (assetId, title, startTime) {
+    // opts.bookmark: BookmarkSubmitLink (guarda o ponto para "Continuar a ver")
+    openContent: function (assetId, title, startTime, opts) {
       playerFromMini = false;
       lastFocused = window.Nav.current();
       UI.showScreen('screen-player');
       document.getElementById('player-debug').textContent = '';
       window.PlayerMenu.start(assetId, title);
-      window.Player.playAsset(assetId, startTime).catch(function (e) {
+      window.Player.playAsset(assetId, startTime, opts).catch(function (e) {
         if (e && e.superseded) return;   // já se pediu outra coisa
         var msg = (e && e.message) || ('erro do leitor ' + (e && e.code));
         console.warn('[player] falhou: ' + msg + (e && e.data ? ' ' + JSON.stringify(e.data).substr(0, 200) : ''));
