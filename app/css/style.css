@@ -466,7 +466,9 @@ button.avail-box { color: #fff; text-align: left; font: inherit; }
 /* mais grossa com foco, mas a crescer para fora (margens negativas): nada à volta muda de posição */
 #pm-timeline.pm-focus #player-progress { height: 10px; margin: -2px 0; border-radius: 5px; }
 #pm-timeline.pm-focus #pm-knob { display: block; }
-#player-time { font-size: 30px; white-space: nowrap; }
+/* algarismos todos da mesma largura: o tempo muda a cada segundo e, encostado à direita, empurrava o "● DIRETO" */
+#player-time { font-size: 30px; white-space: nowrap; font-variant-numeric: tabular-nums;
+  -webkit-font-feature-settings: "tnum"; font-feature-settings: "tnum"; }
 #player-time .live-badge, #player-time .behind { font-size: 22px; margin-right: 22px; vertical-align: middle; }
 /* faixas Programação / Episódios */
 #pm-panel-head { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center;
