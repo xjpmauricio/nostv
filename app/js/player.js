@@ -431,7 +431,40 @@ window.Player = (function () {
   function onVideoPause() { if (cur && video().style.display !== 'none') bookmarkNow('pausa'); }
   function onVideoSeeked() { bookmarkSoon(); }
   // Home do comando / outra app à frente: guarda já
-  document.addEventListener('visibilitychange', function () { if (document.hidden) bookmarkNow('app escondida'); });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { hiddenAt = Date.now(); bookmarkNow('app escondida'); }
+    else if (hiddenAt) { var away = Date.now() - hiddenAt; hiddenAt = 0; if (away > RESUME_MS) resumed(away, 'app visível outra vez'); }
+  });
+
+  // TV desligada no comando: a app não fecha, fica suspensa (às vezes sem "visibilitychange").
+  // Ao voltar horas depois a sessão Nagra, a licença, o token e o manifesto já expiraram
+  // (dava "impossível reproduzir" ou ecrã preto): deteta-se o salto no relógio e reabre-se o canal do zero.
+  var RESUME_MS = 90 * 1000, hiddenAt = 0, lastTick = Date.now(), lastStart = null, resumeAt = 0;
+  setInterval(function () {
+    var t = Date.now(), gap = t - lastTick;
+    lastTick = t;
+    if (gap > RESUME_MS) resumed(gap, 'relógio saltou');
+  }, 5000);
+  function resumed(away, why) {
+    if (Date.now() - resumeAt < 10000) return;   // os dois sinais chegam quase juntos: só um reabre
+    resumeAt = Date.now();
+    log('voltou de suspensão (' + why + ', ' + Math.round(away / 60000) + ' min fora)');
+    if (window.ErrorLog) ErrorLog.note('voltou de suspensão (' + why + ', ' + Math.round(away / 60000) + ' min fora)' +
+                                       (cur && asset ? ': a reabrir ' + asset : ''));
+    if (parked) { log('canal estacionado: fecha'); Player.stop(); return; }
+    if (!cur || !asset) return;
+    var a = asset, st = lastStart || {};
+    var pos = null;
+    if (cur.recording) { try { pos = Math.floor(video().currentTime) || st.t || null; } catch (e) { pos = st.t || null; } }
+    log('a reabrir ' + a + ' (sessão de vídeo antiga já expirou)');
+    Player.stop();
+    Player.playAsset(a, pos || undefined, st.opts).then(null, function (e) {
+      if (e && e.superseded) return;
+      var msg = (e && e.message) || ('erro do leitor ' + (e && e.code));
+      console.warn('[player] reabrir falhou: ' + msg);
+      if (window.UI && UI.toast) UI.toast('Não foi possível retomar: ' + msg);
+    });
+  }
 
   // app fechada/reinstalada a meio de um canal: fechar a sessão Nagra (não ocupar o limite da conta)
   function onUnload() { bookmarkNow('app fechada'); if (cur && cur.sessionToken) ssmTeardown(cur.sessionToken, true); }
@@ -473,6 +506,7 @@ window.Player = (function () {
         return Promise.reject(new Error('reprodução desligada na página de desenvolvimento'));
       }
       asset = assetId;
+      lastStart = { t: startTime, opts: opts };
       var my = ++gen;
       var engine = shakaAvailable() ? 'shaka' : 'avplay';
       log('asset ' + assetId + ' (motor ' + engine + ')');

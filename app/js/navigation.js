@@ -40,7 +40,17 @@ window.Nav = (function () {
     if (!current) { setFocus(focusables()[0]); return; }
     var from = rect(current);
     var best = null, bestScore = Infinity;
-    focusables().forEach(function (el) {
+    var list = focusables();
+    // ▲ dentro da página: o menu do topo está sempre à vista e pode ficar mais perto do que a fila
+    // de cima (ex.: no fim do Início, por cima de uma fila vazia); só se vai ao menu quando não há
+    // mais nada acima na página
+    var menu = document.getElementById('main-menu');
+    if (dir === 'UP' && menu && !menu.contains(current)) {
+      var fromTop = from.cy;
+      var inPage = list.filter(function (el) { return !menu.contains(el) && rect(el).cy < fromTop - 1; });
+      if (inPage.length) list = inPage;
+    }
+    list.forEach(function (el) {
       if (el === current) return;
       var to = rect(el);
       var dx = to.cx - from.cx, dy = to.cy - from.cy;

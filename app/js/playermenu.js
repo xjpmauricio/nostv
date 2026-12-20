@@ -350,7 +350,7 @@ window.PlayerMenu = (function () {
 
   function panelHead(kind) {
     var hint = '<span class="pm-panel-hint">◀ ▶ navegar    OK ' + (kind === 'prog' ? 'mudar de canal' : 'ver') + '    Voltar fechar</span>';
-    if (kind === 'prog') return '<span class="pm-panel-title">Programação</span>' + hint;
+    if (kind === 'prog') return '<span class="pm-panel-title">Canais</span>' + hint;
     var logo = logoOf(ch);
     return '<span class="pm-panel-ch"><span class="pm-panel-num">' + esc(ch.Position || '') + '</span>' +
       (logo ? '<img src="' + esc(Util.imgUrl(logo)) + '" alt="">' : '<b>' + esc(ch.Name || '') + '</b>') +

@@ -388,6 +388,44 @@ window.App = (function () {
     window.Nav.setFocus(panel.querySelector('.pin-key'));
   }
 
+  // ---- Registo de erros (Definições): o que ficou guardado na TV pelo ErrorLog ----
+  function errCount() {
+    var n = window.ErrorLog ? ErrorLog.entries().filter(function (l) { return l.indexOf('----') < 0; }).length : 0;
+    return n ? n + (n === 1 ? ' entrada' : ' entradas') : 'sem erros';
+  }
+  // ocupa o painel das definições; Voltar regressa às definições (done)
+  function errLogView(panel, done) {
+    var lines = window.ErrorLog ? ErrorLog.entries().reverse() : [];   // mais recentes primeiro
+    var sure = false;
+    function draw() {
+      panel.innerHTML =
+        '<h1>Registo de erros</h1>' +
+        '<div class="log-btns">' +
+          '<button class="side-row focusable" data-act="back"><small>Voltar</small>Definições</button>' +
+          (lines.length ? '<button class="side-row focusable" data-act="clear"><small>' +
+            (sure ? 'Carrega OK outra vez' : lines.length + ' linhas · máx. 200') + '</small>' +
+            (sure ? 'Confirmar limpeza' : 'Limpar registo') + '</button>' : '') +
+        '</div>' +
+        (lines.length
+          ? '<div class="log-list">' + lines.map(function (l) {
+              var m = /^(\S+ \S+) (.*)$/.exec(l) || [0, '', l];
+              var cls = / ERRO/.test(l) ? ' err' : / AVISO/.test(l) ? ' warn' : l.indexOf('----') >= 0 ? ' boot' : '';
+              return '<div class="log-line focusable' + cls + '"><time>' + Util.esc(m[1]) + '</time>' + Util.esc(m[2]) + '</div>';
+            }).join('') + '</div>'
+          : '<div class="side-note">Sem erros registados. Os avisos e erros da app ficam aqui guardados (os mais antigos vão sendo apagados).</div>');
+      panel.querySelector('[data-act=back]').addEventListener('click', done);
+      var c = panel.querySelector('[data-act=clear]');
+      if (c) c.addEventListener('click', function () {
+        if (!sure) { sure = true; draw(); window.Nav.setFocus(panel.querySelector('[data-act=clear]')); return; }
+        ErrorLog.clear(); lines = []; sure = false; draw();
+        window.Nav.setFocus(panel.querySelector('[data-act=back]'));
+      });
+    }
+    draw();
+    App._closeSide = done;
+    window.Nav.setFocus(panel.querySelector('.log-line') || panel.querySelector('[data-act=back]'));
+  }
+
   function openProfile(backEl) {
     var back = backEl && backEl.nodeType ? backEl : window.Nav.current();
     var el = document.createElement('div');
@@ -410,6 +448,7 @@ window.App = (function () {
         '</div>' +
         (profile && profile.IsPinProtected
           ? '<button class="side-row focusable" data-act="pinoff"><small>PIN do perfil</small>Desligar PIN</button>' : '') +
+        '<button class="side-row focusable" data-act="errlog"><small>Diagnóstico · ' + errCount() + '</small>Registo de erros</button>' +
         '<button class="side-row focusable" data-act="logout"><small>Sessão NOS</small>Terminar sessão</button>' +
         '<div class="side-note"></div>' +
         '<div class="side-ver">NOS TV para Samsung' + (ver ? ' · ' + Util.esc(ver) : '') + '</div>' +
@@ -434,6 +473,13 @@ window.App = (function () {
     var offBtn = el.querySelector('[data-act=pinoff]');
     if (offBtn) offBtn.addEventListener('click', function () { pinFlow('off'); });
     el.querySelector('[data-act=help]').addEventListener('click', pinHelp);
+    el.querySelector('[data-act=errlog]').addEventListener('click', function () {
+      errLogView(el.querySelector('.side-panel'), function () {
+        if (el.parentNode) el.parentNode.removeChild(el);
+        App._closeSide = null;
+        openProfile(back);
+      });
+    });
     el.querySelector('[data-act=close]').addEventListener('click', close);    el.querySelector('[data-act=logout]').addEventListener('click', function () {
       // pede confirmação: depois disto a TV só volta a entrar com o Login.cmd + Instalar no PC
       if (!confirm) {
@@ -640,6 +686,12 @@ window.App = (function () {
       if (code === K.BACK) { window.ViewStore.back(); e.preventDefault(); return; }
       if (code >= 48 && code <= 57) { window.ViewStore.digit(code - 48); e.preventDefault(); return; }
       if (code >= 96 && code <= 105) { window.ViewStore.digit(code - 96); e.preventDefault(); return; }
+    }
+    // Canais: os números do comando escolhem o canal pelo número (OK confirma já)
+    if (currentView === 'channels' && window.ViewChannels.isActive() && !document.querySelector('.screen.active .modal.open')) {
+      var dg = code >= 48 && code <= 57 ? code - 48 : code >= 96 && code <= 105 ? code - 96 : -1;
+      if (dg >= 0) { window.ViewChannels.digit(dg); e.preventDefault(); return; }
+      if (code === K.ENTER && window.ViewChannels.typingNumber()) { window.ViewChannels.confirmNumber(); e.preventDefault(); return; }
     }
     // qualquer outra janela de diálogo aberta: Voltar fecha-a primeiro (só depois volta ao menu / pergunta se sai)
     var stray = code === K.BACK && document.querySelector('.screen.active .modal.open');

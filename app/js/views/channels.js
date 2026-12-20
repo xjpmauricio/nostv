@@ -182,6 +182,64 @@ window.ViewChannels = (function () {
     play(ch);
   }
 
+  // ---------------- número do canal (teclado numérico do comando) ----------------
+  // escreve-se o número (aparece por cima da lista); OK, 2 s sem teclas ou o n.º máximo de algarismos
+  // confirmam: o canal fica selecionado na lista e passa a tocar no player pequeno
+  var NUM_MS = 2000;
+  // o mesmo card do player (#pm-number): número grande, logótipo e nome do canal, no canto superior direito
+  function numBox() {
+    var b = state.area.querySelector('.ch-numbox');
+    if (!b) {
+      b = document.createElement('div'); b.className = 'ch-numbox hidden';
+      state.area.querySelector('.ch-page').appendChild(b);
+    }
+    return b;
+  }
+  function byNum(n) {
+    return state.list.filter(function (c) { return String(c.Position || c.number || '') === n; })[0] || null;
+  }
+  // n: número escrito; sub: texto por baixo (senão o nome do canal com esse número)
+  function numShow(n, sub) {
+    var b = numBox();
+    if (!n) { b.className = 'ch-numbox hidden'; return; }
+    var c = byNum(n), logo = c && logoOf(c);
+    b.innerHTML = '<b>' + esc(n) + '</b>' +
+      (logo ? '<span class="pm-num-logo"><img src="' + esc(Util.imgUrl(logo)) + '" alt=""></span>' : '') +
+      ((sub || (c && c.Name)) ? '<small>' + esc(sub || c.Name) + '</small>' : '');
+    b.className = 'ch-numbox';
+  }
+  function digit(d) {
+    if (!state) return;
+    clearTimeout(state.numTimer);
+    state.num = ((state.num || '') + d).replace(/^0+(?=\d)/, '');
+    var maxLen = String(state.list.reduce(function (m, c) { return Math.max(m, c.Position || c.number || 0); }, 0)).length;
+    numShow(state.num);
+    if (state.num.length >= maxLen) return confirmNum();
+    state.numTimer = setTimeout(confirmNum, NUM_MS);
+  }
+  function confirmNum() {
+    if (!state || !state.num) return;
+    clearTimeout(state.numTimer);
+    var n = state.num; state.num = '';
+    var ch = byNum(n);
+    if (!ch) {
+      numShow(n, 'Canal indisponível');
+      state.numTimer = setTimeout(function () { if (state) numShow(''); }, 1800);
+      return;
+    }
+    // como no player: o card do canal escolhido fica uns segundos à vista
+    numShow(n);
+    state.numTimer = setTimeout(function () { if (state && !state.num) numShow(''); }, 3500);
+    // com a lista filtrada pela pesquisa o canal pode não estar à vista: limpa a pesquisa
+    if (state.query) {
+      state.query = '';
+      var input = state.area.querySelector('#ch-search'); if (input) input.value = '';
+    }
+    if (!(state.playing && keyOf(state.playing) === keyOf(ch))) play(ch); else renderList();
+    var row = state.area.querySelector('.ch-row[data-key="' + keyOf(ch) + '"]');
+    if (row) window.Nav.setFocus(row);
+  }
+
   function fullscreen() {
     var ch = state.playing; if (!ch) return;
     var p = progOf(ch), m = (p && p.Metadata) || {};
@@ -273,6 +331,11 @@ window.ViewChannels = (function () {
       return true;
     },
 
-    isActive: function () { return !!state; }
+    isActive: function () { return !!state; },
+
+    // teclado numérico: digit(0..9); typingNumber() diz se há um número a meio (OK confirma-o)
+    digit: digit,
+    typingNumber: function () { return !!(state && state.num); },
+    confirmNumber: confirmNum
   };
 })();
