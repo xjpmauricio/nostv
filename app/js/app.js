@@ -102,6 +102,11 @@ window.App = (function () {
     // à direita, como na app web: lupa (pesquisa) e o avatar do perfil em sessão (definições)
     var right = document.createElement('span');
     right.className = 'menu-right';
+    // relógio (data e hora da TV), discreto, à esquerda dos botões
+    var clock = document.createElement('span');
+    clock.className = 'menu-clock';
+    clock.id = 'menu-clock';
+    right.appendChild(clock);
     // à esquerda da pesquisa: voltar à emissão do último canal visto (player em ecrã inteiro)
     var live = document.createElement('button');
     live.className = 'menu-round menu-live focusable';
@@ -121,7 +126,32 @@ window.App = (function () {
     right.appendChild(s);
     right.appendChild(a);
     nav.appendChild(right);
+    startClock();   // depois de o menu estar na página (o relógio procura o elemento pelo id)
     drawAvatar();
+  }
+
+  // ---------- relógio (hora da TV): menu de topo ("Sáb, 20 dez · 20:15") e menu do player (hora + data) ----------
+  var DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
+  var DIAS_CURTOS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+  var MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro',
+               'outubro', 'novembro', 'dezembro'];
+  var clockTimer = null, clockShown = '';
+  function drawClock() {
+    var d = new Date();
+    var hm = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+    var key = d.toDateString() + hm;
+    if (key === clockShown) return;   // só redesenha quando muda o minuto
+    clockShown = key;
+    var top = document.getElementById('menu-clock');
+    if (top) top.textContent = DIAS_CURTOS[d.getDay()] + ', ' + d.getDate() + ' ' + MESES[d.getMonth()].substr(0, 3) + ' · ' + hm;
+    var pm = document.getElementById('pm-clock');
+    if (pm) pm.innerHTML = '<b>' + hm + '</b><small>' + DIAS[d.getDay()] + ', ' + d.getDate() + ' de ' + MESES[d.getMonth()] + '</small>';
+  }
+  function startClock() {
+    clockShown = '';
+    drawClock();
+    // de 5 em 5 s: muda no minuto certo (poucos segundos de atraso) e acerta logo depois de a TV suspender
+    if (!clockTimer) clockTimer = setInterval(drawClock, 5000);
   }
 
   // ---------- perfil em sessão (avatar no menu + painel "Definições") ----------

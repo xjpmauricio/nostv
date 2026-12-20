@@ -38,6 +38,9 @@ body.modal-open #video { z-index: 0 !important; }
   padding: 14px 30px; margin: 26px 12px 0 0; border-radius: 30px; }
 /* à direita: lupa e avatar (redondos, como na app web) */
 .menu-right { position: absolute; right: 60px; top: 22px; }
+/* relógio no menu de topo (data e hora da TV), discreto, à esquerda dos botões redondos */
+.menu-clock { display: inline-block; vertical-align: middle; margin-right: 18px; font-size: 26px; color: #aab;
+  white-space: nowrap; font-variant-numeric: tabular-nums; }
 .menu-round { display: inline-block; vertical-align: middle; width: 66px; height: 66px; margin-left: 22px; padding: 0;
   border: 0; border-radius: 33px; background: transparent; color: #fff; overflow: hidden; }
 .menu-round svg { width: 34px; height: 34px; display: block; margin: 16px auto; }
@@ -423,6 +426,13 @@ button.avail-box { color: #fff; text-align: left; font: inherit; }
   background: linear-gradient(rgba(10,10,16,0), rgba(10,10,16,.88) 28%, rgba(10,10,16,.94));
   -webkit-transition: opacity .25s; transition: opacity .25s; }
 #player-ui.hidden { opacity: 0; visibility: hidden; }
+/* relógio do menu do player: canto superior direito do ecrã; aparece e some com o menu */
+#pm-clock { position: fixed; top: 56px; right: 80px; text-align: right; color: #fff;
+  text-shadow: 0 2px 8px rgba(0,0,0,.8); font-variant-numeric: tabular-nums; }
+#pm-clock b { display: block; font-size: 64px; line-height: 1; font-weight: bold; }
+#pm-clock small { display: block; margin-top: 8px; font-size: 26px; color: #e8e8ee; }
+/* com o menu aberto, o card do número do canal desce para baixo do relógio */
+#player-ui:not(.hidden) ~ #pm-number { top: 190px; }
 #pm-panel { display: none; }
 #player-ui.panel #pm-main { display: none; }
 #player-ui.panel #pm-panel { display: block; }
